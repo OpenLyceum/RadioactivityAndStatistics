@@ -125,6 +125,16 @@ export class StringManager {
     return stringProperties.a11y.device;
   }
 
+  /** Shared help text strings for interactive controls on both screens. */
+  public getA11yHelpText() {
+    return stringProperties.a11y.helpText;
+  }
+
+  /** Shared accessible context response strings for interactive actions. */
+  public getA11yResponses() {
+    return stringProperties.a11y.responses;
+  }
+
   /** Labels for the source panel: connection and diagnostics. */
   public getSourceStrings() {
     return stringProperties.source;

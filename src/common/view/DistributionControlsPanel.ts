@@ -44,7 +44,10 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
   private readonly disposeDistributionControlsPanel: () => void;
 
   public constructor(model: RadioactivityModel, curves: CurveVisibilityControls, a11y: ScreenControlA11yStrings) {
-    const strings = StringManager.getInstance().getHistogramStrings();
+    const stringManager = StringManager.getInstance();
+    const strings = stringManager.getHistogramStrings();
+    const helpText = stringManager.getA11yHelpText();
+    const responses = stringManager.getA11yResponses();
 
     const title = new Text(strings.titleStringProperty, {
       font: new PhetFont({ size: DISTRIBUTION_CONTROLS_PANEL_SETTINGS.TITLE_FONT_SIZE, weight: "bold" }),
@@ -56,6 +59,9 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
       property: BooleanProperty,
       labelProperty: TReadOnlyProperty<string>,
       accessibleName: TReadOnlyProperty<string>,
+      accessibleHelpText: TReadOnlyProperty<string>,
+      accessibleContextResponseChecked: TReadOnlyProperty<string>,
+      accessibleContextResponseUnchecked: TReadOnlyProperty<string>,
     ): Checkbox =>
       new Checkbox(
         property,
@@ -64,23 +70,38 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
           fill: RadioactivityAndStatisticsColors.textColorProperty,
           maxWidth: CONTROL_PANEL_WIDTH - DISTRIBUTION_CONTROLS_PANEL_SETTINGS.CURVE_CHECKBOX_MAX_WIDTH_OFFSET,
         }),
-        { ...RADIOACTIVITY_AND_STATISTICS_CHECKBOX_OPTIONS, accessibleName },
+        {
+          ...RADIOACTIVITY_AND_STATISTICS_CHECKBOX_OPTIONS,
+          accessibleName,
+          accessibleHelpText,
+          accessibleContextResponseChecked,
+          accessibleContextResponseUnchecked,
+        },
       );
 
     const poissonCheckbox = curveCheckbox(
       curves.poissonVisibleProperty,
       strings.poissonStringProperty,
       a11y.poissonCheckboxStringProperty,
+      helpText.poissonCheckboxStringProperty,
+      responses.poissonShownStringProperty,
+      responses.poissonHiddenStringProperty,
     );
     const gaussianPredictionCheckbox = curveCheckbox(
       curves.gaussianPredictionVisibleProperty,
       strings.gaussianPredictionStringProperty,
       a11y.gaussianPredictionCheckboxStringProperty,
+      helpText.gaussianPredictionCheckboxStringProperty,
+      responses.gaussianPredictionShownStringProperty,
+      responses.gaussianPredictionHiddenStringProperty,
     );
     const gaussianFitCheckbox = curveCheckbox(
       curves.gaussianFitVisibleProperty,
       strings.gaussianFitStringProperty,
       a11y.gaussianFitCheckboxStringProperty,
+      helpText.gaussianFitCheckboxStringProperty,
+      responses.gaussianFitShownStringProperty,
+      responses.gaussianFitHiddenStringProperty,
     );
 
     const autoBinWidthCheckbox = new Checkbox(
@@ -90,7 +111,13 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
         fill: RadioactivityAndStatisticsColors.textColorProperty,
         maxWidth: CONTROL_PANEL_WIDTH - DISTRIBUTION_CONTROLS_PANEL_SETTINGS.AUTO_BIN_WIDTH_CHECKBOX_MAX_WIDTH_OFFSET,
       }),
-      { ...RADIOACTIVITY_AND_STATISTICS_CHECKBOX_OPTIONS, accessibleName: a11y.autoBinWidthCheckboxStringProperty },
+      {
+        ...RADIOACTIVITY_AND_STATISTICS_CHECKBOX_OPTIONS,
+        accessibleName: a11y.autoBinWidthCheckboxStringProperty,
+        accessibleHelpText: helpText.autoBinWidthCheckboxStringProperty,
+        accessibleContextResponseChecked: responses.autoBinWidthEnabledStringProperty,
+        accessibleContextResponseUnchecked: responses.autoBinWidthDisabledStringProperty,
+      },
     );
 
     const manualBinWidthEnabledProperty = new DerivedProperty([model.isAutoBinWidthProperty], (isAuto) => !isAuto);
@@ -111,6 +138,7 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
           textOptions: { font: new PhetFont(DISTRIBUTION_CONTROLS_PANEL_SETTINGS.BIN_WIDTH_CONTROL_FONT_SIZE) },
         },
         accessibleName: a11y.binWidthControlStringProperty,
+        accessibleHelpText: helpText.binWidthControlStringProperty,
         enabledProperty: manualBinWidthEnabledProperty,
       },
     );

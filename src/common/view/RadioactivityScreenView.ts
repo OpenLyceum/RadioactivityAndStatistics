@@ -17,12 +17,14 @@
 
 import type { TReadOnlyProperty } from "scenerystack/axon";
 import { DerivedProperty } from "scenerystack/axon";
-import { Bounds2 } from "scenerystack/dot";
+import { Bounds2, toFixed } from "scenerystack/dot";
 import { type EmptySelfOptions, optionize } from "scenerystack/phet-core";
+import { StringUtils } from "scenerystack/phetcommon";
 import { AlignBox, Node, VBox } from "scenerystack/scenery";
 import { ResetAllButton } from "scenerystack/scenery-phet";
 import { ScreenView, type ScreenViewOptions } from "scenerystack/sim";
-import type { ScreenControlA11yStrings } from "../../i18n/StringManager.js";
+import { Utterance } from "scenerystack/utterance-queue";
+import { type ScreenControlA11yStrings, StringManager } from "../../i18n/StringManager.js";
 import { CENTRE_COLUMN_PADDING, PANEL_SPACING, SCREEN_VIEW_MARGIN } from "../../RadioactivityAndStatisticsConstants.js";
 import { ChartViewType } from "../model/ChartViewType.js";
 import type { CountSourceTypeValue } from "../model/CountSource.js";
@@ -56,6 +58,38 @@ export class RadioactivityScreenView extends ScreenView {
     super(options);
 
     const acquisition = model.acquisition;
+    const responses = StringManager.getInstance().getA11yResponses();
+
+    const chartViewUtterance = new Utterance();
+    const chartViewListener = (chartView: string): void => {
+      chartViewUtterance.alert =
+        chartView === ChartViewType.HISTOGRAM
+          ? responses.chartViewHistogramStringProperty
+          : responses.chartViewCountRateStringProperty;
+      this.addAccessibleContextResponse(chartViewUtterance);
+    };
+    const runCompleteUtterance = new Utterance();
+    const recordingListener = (isRecording: boolean): void => {
+      const sampleCount = acquisition.samplesProperty.value.length;
+      if (
+        !(isRecording || acquisition.isContinuousProperty.value) &&
+        sampleCount >= acquisition.samplesPerRunProperty.value &&
+        sampleCount > 0
+      ) {
+        const stats = acquisition.statisticsProperty.value;
+        runCompleteUtterance.alert = StringUtils.fillIn(responses.runCompletedPatternStringProperty.value, {
+          count: sampleCount,
+          mean: toFixed(stats.mean ?? 0, 2),
+        });
+        this.addAccessibleContextResponse(runCompleteUtterance);
+      }
+    };
+    model.chartViewProperty.lazyLink(chartViewListener);
+    acquisition.isRecordingProperty.lazyLink(recordingListener);
+    this.disposeEmitter.addListener(() => {
+      model.chartViewProperty.unlink(chartViewListener);
+      acquisition.isRecordingProperty.unlink(recordingListener);
+    });
 
     // ── Left column: choose a source, then set up and run a measurement ───────
     const sourcePanel = new SourcePanel(acquisition, fixedSourceType, a11y, showDiagnosticsProperty);

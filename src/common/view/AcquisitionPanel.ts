@@ -42,6 +42,8 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
     const stringManager = StringManager.getInstance();
     const strings = stringManager.getAcquisitionStrings();
     const readoutStrings = stringManager.getReadoutStrings();
+    const helpText = stringManager.getA11yHelpText();
+    const responses = stringManager.getA11yResponses();
     const disposables: { dispose: () => void }[] = [];
 
     const title = new Text(strings.titleStringProperty, {
@@ -70,6 +72,7 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
           textOptions: { font: new PhetFont(ACQUISITION_PANEL_SETTINGS.INTERVAL_CONTROL_FONT_SIZE) },
         },
         accessibleName: a11y.intervalControlStringProperty,
+        accessibleHelpText: helpText.intervalControlStringProperty,
         // Changing the interval mid-run would put samples of different lengths
         // in the same distribution, which is not a distribution of anything.
         enabledProperty: intervalEnabledProperty,
@@ -89,6 +92,7 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
           textOptions: { font: new PhetFont(ACQUISITION_PANEL_SETTINGS.SAMPLES_PER_RUN_CONTROL_FONT_SIZE) },
         },
         accessibleName: a11y.samplesPerRunControlStringProperty,
+        accessibleHelpText: helpText.samplesPerRunControlStringProperty,
         enabledProperty: samplesPerRunEnabledProperty,
         visibleProperty: showSamplesPerRunControlProperty,
       },
@@ -104,6 +108,7 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       {
         ...RADIOACTIVITY_AND_STATISTICS_CHECKBOX_OPTIONS,
         accessibleName: a11y.continuousCheckboxStringProperty,
+        accessibleHelpText: helpText.continuousCheckboxStringProperty,
         visibleProperty: showSamplesPerRunControlProperty,
       },
     );
@@ -120,6 +125,7 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       }),
       listener: () => model.startRecording(),
       accessibleName: a11y.recordButtonStringProperty,
+      accessibleContextResponse: responses.recordingStartedStringProperty,
       visibleProperty: notRecordingProperty,
     });
 
@@ -132,6 +138,7 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       }),
       listener: () => model.stopRecording(),
       accessibleName: a11y.stopButtonStringProperty,
+      accessibleContextResponse: responses.recordingStoppedStringProperty,
       visibleProperty: isRecordingProperty,
     });
 
@@ -145,6 +152,7 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       }),
       listener: () => model.clearRun(),
       accessibleName: a11y.clearButtonStringProperty,
+      accessibleContextResponse: responses.runClearedStringProperty,
       enabledProperty: hasSamplesProperty,
     });
 
@@ -168,6 +176,8 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
         downloadCsv(createExportFilename(), csv);
       },
       accessibleName: a11y.exportButtonStringProperty,
+      accessibleHelpText: helpText.exportButtonStringProperty,
+      accessibleContextResponse: responses.csvExportedStringProperty,
       enabledProperty: hasSamplesProperty,
     });
 

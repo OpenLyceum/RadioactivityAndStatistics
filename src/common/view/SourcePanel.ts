@@ -105,6 +105,7 @@ function createSimulatedControls(
   strings: ReturnType<typeof StringManager.prototype.getSourceStrings>,
   a11y: ScreenControlA11yStrings,
 ): Node {
+  const helpText = StringManager.getInstance().getA11yHelpText();
   const activityControl = new NumberControl(
     strings.activityStringProperty,
     model.simulatedSource.activityProperty,
@@ -122,6 +123,7 @@ function createSimulatedControls(
         textOptions: { font: new PhetFont(SOURCE_PANEL_SETTINGS.ACTIVITY_CONTROL_FONT_SIZE) },
       },
       accessibleName: a11y.activitySliderStringProperty,
+      accessibleHelpText: helpText.activitySliderStringProperty,
     },
   );
 
@@ -146,6 +148,7 @@ function createSimulatedControls(
       spacing: SOURCE_PANEL_SETTINGS.SPEED_RADIO_GROUP_SPACING,
       radioButtonOptions: { radius: SOURCE_PANEL_SETTINGS.SPEED_RADIO_GROUP_RADIUS },
       accessibleName: a11y.speedRadioGroupStringProperty,
+      accessibleHelpText: helpText.speedRadioGroupStringProperty,
     },
   );
 

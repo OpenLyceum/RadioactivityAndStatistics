@@ -53,6 +53,7 @@ export class ChartViewPanel extends RadioactivityAndStatisticsPanel {
         spacing: CHART_VIEW_PANEL_SETTINGS.RADIO_GROUP_SPACING,
         radioButtonOptions: { radius: CHART_VIEW_PANEL_SETTINGS.RADIO_GROUP_RADIUS },
         accessibleName: a11y.chartViewRadioGroupStringProperty,
+        accessibleHelpText: StringManager.getInstance().getA11yHelpText().chartViewRadioGroupStringProperty,
       },
     );
 
