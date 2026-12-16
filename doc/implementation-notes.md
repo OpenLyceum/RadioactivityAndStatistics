@@ -10,6 +10,10 @@ one shared acquisition model and one shared view.
 
 ```
 src/
+  RadioactivityAndStatistics{Colors,Constants,Namespace}.ts
+  preferences/  RadioactivityAndStatisticsPreferencesModel.ts
+                RadioactivityAndStatisticsPreferencesNode.ts
+                radioactivityAndStatisticsQueryParameters.ts
   common/
     hardware/   PascoProtocol.ts  GeigerTransport.ts  GeigerCounterDevice.ts
                 BluetoothGeigerTransport.ts  UsbGeigerTransport.ts
@@ -20,10 +24,13 @@ src/
                 csvExport.ts  ConnectionState.ts
     view/       RadioactivityScreenView.ts  SourcePanel  AcquisitionPanel
                 ChartViewPanel  DataTableNode  StatisticsPanel  HistogramNode
-                CountRateChartNode  CountRateDisplayNode
-                DistributionControlsPanel  currentDetailsProperty  downloadCsv
-  simulation/   model/SimulationModel.ts
-  device/       model/DeviceModel.ts
+                CountRateChartNode  CountRateDisplayNode  chartTicks
+                DistributionControlsPanel  RadioactivityKeyboardHelpContent
+                currentDetailsProperty  downloadCsv
+  simulation/   SimulationScreen.ts  model/SimulationModel.ts
+                view/SimulationScreenSummaryContent.ts
+  device/       DeviceScreen.ts  model/DeviceModel.ts
+                view/DeviceScreenSummaryContent.ts
 ```
 
 `RadioactivityModel` **composes**, rather than is extended by, the two count
@@ -169,8 +176,10 @@ undercount by roughly 15%. A dropped or timed-out read costs nothing, because
 those counts stay banked on the device and arrive in the next successful read.
 
 Turn on **Preferences → Simulation → Show Geiger counter diagnostics** (or
-`?showDiagnostics=true`) to watch the raw register and tube voltage. A healthy
-tube reads 500 V; a zero there means no sample is being decoded at all.
+`?showDiagnostics` / `?showDiagnostics=true` — `radioactivityAndStatisticsQueryParameters.ts`
+normalizes bare and explicit `true` values with a custom parser) to watch the raw
+register and tube voltage. A healthy tube reads 500 V; a zero there means no
+sample is being decoded at all.
 
 ### Beep and tube-voltage control
 
@@ -187,7 +196,8 @@ Manual mode (what Preferences uses) sends the same voltage for both `V₁` and
 `V₂`. SPARKvue's "automatic" optimum is `(0, 0)`; this sim does not offer that
 mode. The Preferences slider spans 180–697 V in 8 V steps (SPARKvue's range),
 default 500 V, and is reapplied whenever the value changes while a counter is
-connected. The beep checkbox likewise pushes immediately over BLE.
+connected; `?tubeVoltage` validates against `TUBE_VOLTAGE_CONTROL_RANGE` via
+`isValidValue`. The beep checkbox likewise pushes immediately over BLE.
 
 ### Web Bluetooth constraints
 
@@ -294,7 +304,8 @@ and to a colour-blind reader without relying on hue at all.
 
 ## Testing
 
-`npm test` — 110 unit tests under `tests/`, mirroring `src/`:
+Requires Node 26 (`engines.node` and `devEngines.runtime`). `npm test` runs the
+Vitest unit suite under `tests/`, mirroring `src/`:
 
 | File | Covers |
 |---|---|
@@ -304,8 +315,13 @@ and to a colour-blind reader without relying on hue at all.
 | `common/model/GaussianFit.test.ts` | parameter recovery, degrees of freedom, robustness on ragged data |
 | `common/model/csvExport.test.ts` | column contract, CRLF, quoting, filename stamping |
 | `common/model/RadioactivityModel.test.ts` | counting cycle, auto-stop, count conservation, interval drift, dt clamping |
-| `memory-leak.test.ts` | `WeakRef` dispose regression on `SimulatedCountSource` |
+| `memory-leak.test.ts` | `WeakRef` dispose regression on `SimulatedCountSource`, `GeigerCountSource`, `RadioactivityModel`, `CountRateDisplayNode`, `SimulationScreenSummaryContent`, and `DeviceScreenSummaryContent` |
+| `fuzz/fuzz.spec.ts` | Playwright pointer/keyboard fuzz smoke (`npm run test:fuzz`) |
+| `soak/` | headless and browser memory-leak soaks (`npm run test:soak`) |
+| `*.node-test.ts` | dependency-cruiser and Biome plugin checks (`npm run test:architecture`) |
 
-The protocol tests matter disproportionately: that code was reverse-engineered
-rather than written against a spec, and a wrong UUID or mis-decoded name fails at
-connect time with a browser error that says nothing about the cause.
+CI also enforces `npm run check:architecture` (dependency-cruiser) and
+`npm run check:unused` (Knip). The protocol tests matter disproportionately: that
+code was reverse-engineered rather than written against a spec, and a wrong UUID
+or mis-decoded name fails at connect time with a browser error that says nothing
+about the cause.

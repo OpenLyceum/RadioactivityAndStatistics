@@ -130,5 +130,5 @@ measurements.
 ## Hardware
 
 See [`implementation-notes.md`](implementation-notes.md) for the PASCO Bluetooth
-protocol and the one genuinely open question in it: how the counter's
-`CountRate` register behaves under polling.
+protocol, the confirmed clear-on-read behaviour of the `CountRate` register
+under polling, and the status of the USB transport.
