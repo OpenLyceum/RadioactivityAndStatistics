@@ -8,12 +8,21 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { CountSourceType } from "../src/common/model/CountSource.js";
 import { GeigerCountSource } from "../src/common/model/GeigerCountSource.js";
 import { RadioactivityModel } from "../src/common/model/RadioactivityModel.js";
 import { SimulatedCountSource } from "../src/common/model/SimulatedCountSource.js";
+import { AcquisitionPanel } from "../src/common/view/AcquisitionPanel.js";
+import { CountRateChartNode } from "../src/common/view/CountRateChartNode.js";
 import { CountRateDisplayNode } from "../src/common/view/CountRateDisplayNode.js";
+import { DataTableNode } from "../src/common/view/DataTableNode.js";
+import { DistributionControlsPanel } from "../src/common/view/DistributionControlsPanel.js";
+import { HistogramNode } from "../src/common/view/HistogramNode.js";
+import { SourcePanel } from "../src/common/view/SourcePanel.js";
+import { StatisticsPanel } from "../src/common/view/StatisticsPanel.js";
 import { DeviceModel } from "../src/device/model/DeviceModel.js";
 import { DeviceScreenSummaryContent } from "../src/device/view/DeviceScreenSummaryContent.js";
+import { StringManager } from "../src/i18n/StringManager.js";
 import { RadioactivityAndStatisticsPreferencesModel } from "../src/preferences/RadioactivityAndStatisticsPreferencesModel.js";
 import { SimulationModel } from "../src/simulation/model/SimulationModel.js";
 import { SimulationScreenSummaryContent } from "../src/simulation/view/SimulationScreenSummaryContent.js";
@@ -53,6 +62,8 @@ const preferences = new RadioactivityAndStatisticsPreferencesModel();
 const simulationModel = new SimulationModel(preferences);
 const deviceModel = new DeviceModel(preferences);
 const acquisition = simulationModel.acquisition;
+const simA11y = StringManager.getInstance().getSimulationA11yStrings().controls;
+const deviceA11y = StringManager.getInstance().getDeviceA11yStrings().controls;
 
 describeDisposalLeaks([
   { name: "GeigerCountSource", create: () => new GeigerCountSource() },
@@ -60,6 +71,58 @@ describeDisposalLeaks([
   {
     name: "CountRateDisplayNode",
     create: () => new CountRateDisplayNode(acquisition),
+    keepAlive: () => [acquisition],
+  },
+  {
+    name: "AcquisitionPanel",
+    create: () =>
+      new AcquisitionPanel(
+        acquisition,
+        simA11y,
+        preferences.showSamplesPerRunControlProperty,
+        simulationModel.chartViewProperty,
+      ),
+    keepAlive: () => [acquisition, preferences, simulationModel],
+  },
+  {
+    name: "SourcePanel (simulated)",
+    create: () => new SourcePanel(acquisition, CountSourceType.SIMULATED, simA11y, preferences.showDiagnosticsProperty),
+    keepAlive: () => [acquisition, preferences],
+  },
+  {
+    name: "SourcePanel (geiger)",
+    create: () =>
+      new SourcePanel(
+        deviceModel.acquisition,
+        CountSourceType.GEIGER_COUNTER,
+        deviceA11y,
+        preferences.showDiagnosticsProperty,
+      ),
+    keepAlive: () => [deviceModel, preferences],
+  },
+  {
+    name: "StatisticsPanel",
+    create: () => new StatisticsPanel(acquisition),
+    keepAlive: () => [acquisition],
+  },
+  {
+    name: "DistributionControlsPanel",
+    create: () => new DistributionControlsPanel(acquisition, simulationModel, simA11y),
+    keepAlive: () => [acquisition, simulationModel],
+  },
+  {
+    name: "HistogramNode",
+    create: () => new HistogramNode(acquisition, simulationModel),
+    keepAlive: () => [acquisition, simulationModel],
+  },
+  {
+    name: "CountRateChartNode",
+    create: () => new CountRateChartNode(acquisition),
+    keepAlive: () => [acquisition],
+  },
+  {
+    name: "DataTableNode",
+    create: () => new DataTableNode(acquisition),
     keepAlive: () => [acquisition],
   },
   {

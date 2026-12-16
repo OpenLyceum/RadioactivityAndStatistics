@@ -60,27 +60,27 @@ export class SourcePanel extends RadioactivityAndStatisticsPanel {
         ? createSimulatedControls(model, strings, a11y)
         : createGeigerControls(model, strings, a11y, showDiagnosticsProperty, disposables);
 
-    super(
-      new VBox({
-        align: "left",
-        spacing: SOURCE_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
-        preferredWidth: CONTROL_PANEL_WIDTH - 24,
-        stretch: true,
-        children: [title, sourceControls],
-      }),
-      { minWidth: CONTROL_PANEL_WIDTH },
-    );
+    const content = new VBox({
+      align: "left",
+      spacing: SOURCE_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
+      preferredWidth: CONTROL_PANEL_WIDTH - 24,
+      stretch: true,
+      children: [title, sourceControls],
+    });
+
+    super(content, { minWidth: CONTROL_PANEL_WIDTH });
 
     this.disposeSourcePanel = () => {
-      for (const disposable of disposables) {
-        disposable.dispose();
+      content.disposeSubtree();
+      for (let i = disposables.length - 1; i >= 0; i--) {
+        disposables[i]?.dispose();
       }
     };
   }
 
   public override dispose(): void {
-    this.disposeSourcePanel();
     super.dispose();
+    this.disposeSourcePanel();
   }
 }
 
@@ -225,11 +225,12 @@ function createGeigerControls(
       return `${info.advertisedName} · ${info.transport === TransportKind.USB ? usb : bluetooth}`;
     },
   );
+  const deviceNameVisibleProperty = new DerivedProperty([deviceNameProperty], (name) => name.length > 0);
   const deviceNameText = new Text(deviceNameProperty, {
     font: new PhetFont(SOURCE_PANEL_SETTINGS.DEVICE_NAME_TEXT_FONT_SIZE),
     fill: RadioactivityAndStatisticsColors.secondaryTextColorProperty,
     maxWidth: CONTROL_PANEL_WIDTH - SOURCE_PANEL_SETTINGS.DEVICE_NAME_TEXT_MAX_WIDTH_OFFSET,
-    visibleProperty: new DerivedProperty([deviceNameProperty], (name) => name.length > 0),
+    visibleProperty: deviceNameVisibleProperty,
   });
 
   const isConnectedProperty = new DerivedProperty(
@@ -279,11 +280,12 @@ function createGeigerControls(
   });
 
   const errorTextProperty = new DerivedProperty([geigerSource.errorMessageProperty], (message) => message ?? "");
+  const errorVisibleProperty = new DerivedProperty([errorTextProperty], (message) => message.length > 0);
   const errorText = new Text(errorTextProperty, {
     font: new PhetFont(SOURCE_PANEL_SETTINGS.ERROR_TEXT_FONT_SIZE),
     fill: RadioactivityAndStatisticsColors.statusCriticalColorProperty,
     maxWidth: CONTROL_PANEL_WIDTH - SOURCE_PANEL_SETTINGS.ERROR_TEXT_MAX_WIDTH_OFFSET,
-    visibleProperty: new DerivedProperty([errorTextProperty], (message) => message.length > 0),
+    visibleProperty: errorVisibleProperty,
   });
 
   // ── Diagnostics ─────────────────────────────────────────────────────────────
@@ -318,9 +320,11 @@ function createGeigerControls(
     statusTextProperty,
     statusColorProperty,
     deviceNameProperty,
+    deviceNameVisibleProperty,
     isConnectedProperty,
     isDisconnectedProperty,
     errorTextProperty,
+    errorVisibleProperty,
     registerValueProperty,
     tubeVoltageValueProperty,
   );

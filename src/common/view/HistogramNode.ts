@@ -237,6 +237,9 @@ export class HistogramNode extends VBox {
       curves.poissonVisibleProperty.unlink(update);
       curves.gaussianPredictionVisibleProperty.unlink(update);
       curves.gaussianFitVisibleProperty.unlink(update);
+      plotWithAxes.disposeSubtree();
+      legend.disposeSubtree();
+      chartTransform.dispose();
     };
   }
 
@@ -297,8 +300,8 @@ export class HistogramNode extends VBox {
   }
 
   public override dispose(): void {
-    this.disposeHistogramNode();
     super.dispose();
+    this.disposeHistogramNode();
   }
 }
 

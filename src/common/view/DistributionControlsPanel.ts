@@ -115,31 +115,31 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
       },
     );
 
-    super(
-      new VBox({
-        align: "left",
-        spacing: DISTRIBUTION_CONTROLS_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
-        preferredWidth: CONTROL_PANEL_WIDTH - 24,
-        stretch: true,
-        children: [
-          title,
-          poissonCheckbox,
-          gaussianPredictionCheckbox,
-          gaussianFitCheckbox,
-          autoBinWidthCheckbox,
-          binWidthControl,
-        ],
-      }),
-      { minWidth: CONTROL_PANEL_WIDTH },
-    );
+    const content = new VBox({
+      align: "left",
+      spacing: DISTRIBUTION_CONTROLS_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
+      preferredWidth: CONTROL_PANEL_WIDTH - 24,
+      stretch: true,
+      children: [
+        title,
+        poissonCheckbox,
+        gaussianPredictionCheckbox,
+        gaussianFitCheckbox,
+        autoBinWidthCheckbox,
+        binWidthControl,
+      ],
+    });
+
+    super(content, { minWidth: CONTROL_PANEL_WIDTH });
 
     this.disposeDistributionControlsPanel = () => {
+      content.disposeSubtree();
       manualBinWidthEnabledProperty.dispose();
     };
   }
 
   public override dispose(): void {
-    this.disposeDistributionControlsPanel();
     super.dispose();
+    this.disposeDistributionControlsPanel();
   }
 }

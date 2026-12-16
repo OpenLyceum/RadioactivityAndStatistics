@@ -137,26 +137,26 @@ export class StatisticsPanel extends RadioactivityAndStatisticsPanel {
       stretch: true,
     });
 
-    super(
-      new VBox({
-        align: "left",
-        spacing: STATISTICS_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
-        preferredWidth: CONTENT_WIDTH,
-        stretch: true,
-        children: [title, rule, grid],
-      }),
-      { minWidth: CONTROL_PANEL_WIDTH },
-    );
+    const content = new VBox({
+      align: "left",
+      spacing: STATISTICS_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
+      preferredWidth: CONTENT_WIDTH,
+      stretch: true,
+      children: [title, rule, grid],
+    });
+
+    super(content, { minWidth: CONTROL_PANEL_WIDTH });
 
     this.disposeStatisticsPanel = () => {
-      for (const disposable of disposables) {
-        disposable.dispose();
+      content.disposeSubtree();
+      for (let i = disposables.length - 1; i >= 0; i--) {
+        disposables[i]?.dispose();
       }
     };
   }
 
   public override dispose(): void {
-    this.disposeStatisticsPanel();
     super.dispose();
+    this.disposeStatisticsPanel();
   }
 }

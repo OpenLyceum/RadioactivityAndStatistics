@@ -111,14 +111,13 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
       x: 0,
     });
 
-    super(
-      new VBox({
-        align: "left",
-        spacing: DATA_TABLE_NODE_SETTINGS.CONSTRUCTOR_SPACING,
-        children: [title, header, headerRule, new Node({ children: [body, emptyMessage] })],
-      }),
-      { minWidth: TABLE_WIDTH + DATA_TABLE_NODE_SETTINGS.CONSTRUCTOR_MIN_WIDTH_OFFSET },
-    );
+    const content = new VBox({
+      align: "left",
+      spacing: DATA_TABLE_NODE_SETTINGS.CONSTRUCTOR_SPACING,
+      children: [title, header, headerRule, new Node({ children: [body, emptyMessage] })],
+    });
+
+    super(content, { minWidth: TABLE_WIDTH + DATA_TABLE_NODE_SETTINGS.CONSTRUCTOR_MIN_WIDTH_OFFSET });
 
     this.rows = rows;
     this.emptyMessage = emptyMessage;
@@ -129,6 +128,7 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
 
     this.disposeDataTableNode = () => {
       model.samplesProperty.unlink(samplesListener);
+      content.disposeSubtree();
     };
   }
 
@@ -160,8 +160,8 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
   }
 
   public override dispose(): void {
-    this.disposeDataTableNode();
     super.dispose();
+    this.disposeDataTableNode();
   }
 }
 

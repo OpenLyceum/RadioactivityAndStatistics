@@ -168,20 +168,19 @@ export class CountRateChartNode extends VBox {
       ],
     });
 
+    const plotWithAxes = new HBox({
+      spacing: COUNT_RATE_CHART_NODE_SETTINGS.ITEM_1_SPACING,
+      align: "center",
+      children: [
+        yAxisTitle,
+        new VBox({ spacing: COUNT_RATE_CHART_NODE_SETTINGS.ITEM_2_SPACING, children: [chart, xAxisTitle] }),
+      ],
+    });
+
     super({
       align: "center",
       spacing: COUNT_RATE_CHART_NODE_SETTINGS.CONSTRUCTOR_SPACING,
-      children: [
-        new HBox({
-          spacing: COUNT_RATE_CHART_NODE_SETTINGS.ITEM_1_SPACING,
-          align: "center",
-          children: [
-            yAxisTitle,
-            new VBox({ spacing: COUNT_RATE_CHART_NODE_SETTINGS.ITEM_2_SPACING, children: [chart, xAxisTitle] }),
-          ],
-        }),
-        legend,
-      ],
+      children: [plotWithAxes, legend],
     });
 
     this.model = model;
@@ -201,6 +200,9 @@ export class CountRateChartNode extends VBox {
 
     this.disposeCountRateChartNode = () => {
       model.samplesProperty.unlink(update);
+      plotWithAxes.disposeSubtree();
+      legend.disposeSubtree();
+      chartTransform.dispose();
     };
   }
 
@@ -266,8 +268,8 @@ export class CountRateChartNode extends VBox {
   }
 
   public override dispose(): void {
-    this.disposeCountRateChartNode();
     super.dispose();
+    this.disposeCountRateChartNode();
   }
 }
 

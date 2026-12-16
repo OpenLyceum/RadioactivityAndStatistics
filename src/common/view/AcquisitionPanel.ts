@@ -55,6 +55,7 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       maxWidth: CONTROL_PANEL_WIDTH - ACQUISITION_PANEL_SETTINGS.TITLE_NODE_OPTIONS_MAX_WIDTH_OFFSET,
     };
 
+    const intervalEnabledProperty = new DerivedProperty([model.isRecordingProperty], (isRecording) => !isRecording);
     const intervalControl = new NumberControl(
       strings.intervalStringProperty,
       model.countingIntervalProperty,
@@ -71,10 +72,11 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
         accessibleName: a11y.intervalControlStringProperty,
         // Changing the interval mid-run would put samples of different lengths
         // in the same distribution, which is not a distribution of anything.
-        enabledProperty: new DerivedProperty([model.isRecordingProperty], (isRecording) => !isRecording),
+        enabledProperty: intervalEnabledProperty,
       },
     );
 
+    const samplesPerRunEnabledProperty = new DerivedProperty([model.isContinuousProperty], (continuous) => !continuous);
     const samplesPerRunControl = new NumberControl(
       strings.samplesPerRunStringProperty,
       model.samplesPerRunProperty,
@@ -87,7 +89,7 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
           textOptions: { font: new PhetFont(ACQUISITION_PANEL_SETTINGS.SAMPLES_PER_RUN_CONTROL_FONT_SIZE) },
         },
         accessibleName: a11y.samplesPerRunControlStringProperty,
-        enabledProperty: new DerivedProperty([model.isContinuousProperty], (continuous) => !continuous),
+        enabledProperty: samplesPerRunEnabledProperty,
         visibleProperty: showSamplesPerRunControlProperty,
       },
     );
@@ -190,6 +192,8 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
     });
 
     disposables.push(
+      intervalEnabledProperty,
+      samplesPerRunEnabledProperty,
       notRecordingProperty,
       hasSamplesProperty,
       sampleCountProperty,
@@ -198,36 +202,36 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       progressProperty,
     );
 
-    super(
-      new VBox({
-        align: "left",
-        spacing: ACQUISITION_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
-        preferredWidth: CONTROL_PANEL_WIDTH - 24,
-        stretch: true,
-        children: [
-          title,
-          intervalControl,
-          samplesPerRunControl,
-          continuousCheckbox,
-          new HBox({
-            spacing: ACQUISITION_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
-            children: [new Node({ children: [recordButton, stopButton] }), clearButton, exportButton],
-          }),
-          progressText,
-        ],
-      }),
-      { minWidth: CONTROL_PANEL_WIDTH },
-    );
+    const content = new VBox({
+      align: "left",
+      spacing: ACQUISITION_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
+      preferredWidth: CONTROL_PANEL_WIDTH - 24,
+      stretch: true,
+      children: [
+        title,
+        intervalControl,
+        samplesPerRunControl,
+        continuousCheckbox,
+        new HBox({
+          spacing: ACQUISITION_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
+          children: [new Node({ children: [recordButton, stopButton] }), clearButton, exportButton],
+        }),
+        progressText,
+      ],
+    });
+
+    super(content, { minWidth: CONTROL_PANEL_WIDTH });
 
     this.disposeAcquisitionPanel = () => {
-      for (const disposable of disposables) {
-        disposable.dispose();
+      content.disposeSubtree();
+      for (let i = disposables.length - 1; i >= 0; i--) {
+        disposables[i]?.dispose();
       }
     };
   }
 
   public override dispose(): void {
-    this.disposeAcquisitionPanel();
     super.dispose();
+    this.disposeAcquisitionPanel();
   }
 }
