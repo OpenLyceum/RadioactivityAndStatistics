@@ -7,7 +7,6 @@
   "source": {
     "title": "Fuente",
     "activity": "Actividad",
-    "activityUnits": "cuentas/s",
     "connectBluetooth": "Conectar por Bluetooth",
     "connectUsb": "Conectar por USB",
     "disconnect": "Desconectar",
@@ -39,7 +38,6 @@
   "readout": {
     "countRate": "Tasa de conteo",
     "countsPerSecond": "cuentas/s",
-    "counts": "cuentas",
     "thisInterval": "Este intervalo",
     "collected": "{{count}} de {{total}} muestras",
     "collectedContinuous": "{{count}} muestras"
@@ -71,8 +69,7 @@
     "gaussianPrediction": "Gaussiana (σ = √media)",
     "gaussianFit": "Ajuste gaussiano",
     "binWidth": "Ancho de clase",
-    "autoBinWidth": "Ancho de clase automático",
-    "noFit": "Datos insuficientes para el ajuste"
+    "autoBinWidth": "Ancho de clase automático"
   },
   "rateChart": {
     "title": "Tasa de conteo en el tiempo",
