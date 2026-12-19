@@ -46,8 +46,8 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
   public constructor(model: RadioactivityModel, curves: CurveVisibilityControls, a11y: ScreenControlA11yStrings) {
     const stringManager = StringManager.getInstance();
     const strings = stringManager.getHistogramStrings();
-    const helpText = stringManager.getA11yHelpText();
-    const responses = stringManager.getA11yResponses();
+    const helpText = stringManager.getCommonA11yStrings().helpText;
+    const responses = stringManager.getCommonA11yStrings().responses;
 
     const title = new Text(strings.titleStringProperty, {
       font: new PhetFont({ size: DISTRIBUTION_CONTROLS_PANEL_SETTINGS.TITLE_FONT_SIZE, weight: "bold" }),

@@ -58,7 +58,7 @@ export class RadioactivityScreenView extends ScreenView {
     super(options);
 
     const acquisition = model.acquisition;
-    const responses = StringManager.getInstance().getA11yResponses();
+    const responses = StringManager.getInstance().getCommonA11yStrings().responses;
 
     const chartViewUtterance = new Utterance();
     const chartViewListener = (chartView: string): void => {

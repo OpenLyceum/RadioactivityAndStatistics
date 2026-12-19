@@ -142,36 +142,38 @@
         "binWidthControl": "Largeur de classe de l'histogramme en coups"
       }
     },
-    "helpText": {
-      "activitySlider": "Régler le taux moyen de désintégration de la source de Poisson simulée.",
-      "speedRadioGroup": "Accélérer l'horloge simulée pour accumuler les intervalles de comptage plus vite.",
-      "intervalControl": "Régler la durée de chaque intervalle de comptage ; verrouillé pendant l'enregistrement.",
-      "samplesPerRunControl": "Définir combien d'intervalles enregistrer avant l'arrêt automatique.",
-      "continuousCheckbox": "Poursuivre la collecte d'intervalles jusqu'à ce que vous appuyiez sur Arrêter.",
-      "exportButton": "Télécharger les intervalles recueillis, les statistiques et l'histogramme en fichier CSV.",
-      "chartViewRadioGroup": "Basculer entre l'histogramme des coups par intervalle et la série temporelle du taux de comptage.",
-      "poissonCheckbox": "Superposer la distribution de Poisson discrète ajustée sur la moyenne de l'échantillon.",
-      "gaussianPredictionCheckbox": "Superposer la courbe gaussienne dont l'écart-type vaut la racine carrée de la moyenne.",
-      "gaussianFitCheckbox": "Superposer un ajustement gaussien par moindres carrés non linéaires aux barres de l'histogramme.",
-      "autoBinWidthCheckbox": "Laisser la simulation choisir automatiquement la largeur de classe selon la dispersion des données.",
-      "binWidthControl": "Régler manuellement la largeur de classe lorsque le mode automatique est désactivé."
-    },
-    "responses": {
-      "recordingStarted": "Enregistrement démarré.",
-      "recordingStopped": "Enregistrement arrêté.",
-      "runCompletedPattern": "Série terminée : {{count}} échantillons recueillis, moyenne de {{mean}} coups par intervalle.",
-      "runCleared": "Mesures recueillies effacées.",
-      "csvExported": "Mesures exportées au format CSV.",
-      "chartViewHistogram": "Affichage de l'histogramme de distribution et des statistiques.",
-      "chartViewCountRate": "Affichage du taux de comptage dans le temps et du tableau de données.",
-      "poissonShown": "Courbe de prédiction de Poisson affichée.",
-      "poissonHidden": "Courbe de prédiction de Poisson masquée.",
-      "gaussianPredictionShown": "Courbe de prédiction gaussienne affichée.",
-      "gaussianPredictionHidden": "Courbe de prédiction gaussienne masquée.",
-      "gaussianFitShown": "Courbe d'ajustement gaussien affichée.",
-      "gaussianFitHidden": "Courbe d'ajustement gaussien masquée.",
-      "autoBinWidthEnabled": "Largeur de classe automatique activée.",
-      "autoBinWidthDisabled": "Largeur de classe automatique désactivée ; réglage manuel actif."
+    "common": {
+      "helpText": {
+        "activitySlider": "Régler le taux moyen de désintégration de la source de Poisson simulée.",
+        "speedRadioGroup": "Accélérer l'horloge simulée pour accumuler les intervalles de comptage plus vite.",
+        "intervalControl": "Régler la durée de chaque intervalle de comptage ; verrouillé pendant l'enregistrement.",
+        "samplesPerRunControl": "Définir combien d'intervalles enregistrer avant l'arrêt automatique.",
+        "continuousCheckbox": "Poursuivre la collecte d'intervalles jusqu'à ce que vous appuyiez sur Arrêter.",
+        "exportButton": "Télécharger les intervalles recueillis, les statistiques et l'histogramme en fichier CSV.",
+        "chartViewRadioGroup": "Basculer entre l'histogramme des coups par intervalle et la série temporelle du taux de comptage.",
+        "poissonCheckbox": "Superposer la distribution de Poisson discrète ajustée sur la moyenne de l'échantillon.",
+        "gaussianPredictionCheckbox": "Superposer la courbe gaussienne dont l'écart-type vaut la racine carrée de la moyenne.",
+        "gaussianFitCheckbox": "Superposer un ajustement gaussien par moindres carrés non linéaires aux barres de l'histogramme.",
+        "autoBinWidthCheckbox": "Laisser la simulation choisir automatiquement la largeur de classe selon la dispersion des données.",
+        "binWidthControl": "Régler manuellement la largeur de classe lorsque le mode automatique est désactivé."
+      },
+      "responses": {
+        "recordingStarted": "Enregistrement démarré.",
+        "recordingStopped": "Enregistrement arrêté.",
+        "runCompletedPattern": "Série terminée : {{count}} échantillons recueillis, moyenne de {{mean}} coups par intervalle.",
+        "runCleared": "Mesures recueillies effacées.",
+        "csvExported": "Mesures exportées au format CSV.",
+        "chartViewHistogram": "Affichage de l'histogramme de distribution et des statistiques.",
+        "chartViewCountRate": "Affichage du taux de comptage dans le temps et du tableau de données.",
+        "poissonShown": "Courbe de prédiction de Poisson affichée.",
+        "poissonHidden": "Courbe de prédiction de Poisson masquée.",
+        "gaussianPredictionShown": "Courbe de prédiction gaussienne affichée.",
+        "gaussianPredictionHidden": "Courbe de prédiction gaussienne masquée.",
+        "gaussianFitShown": "Courbe d'ajustement gaussien affichée.",
+        "gaussianFitHidden": "Courbe d'ajustement gaussien masquée.",
+        "autoBinWidthEnabled": "Largeur de classe automatique activée.",
+        "autoBinWidthDisabled": "Largeur de classe automatique désactivée ; réglage manuel actif."
+      }
     }
   },
   "preferences": {
