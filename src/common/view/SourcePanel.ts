@@ -105,7 +105,7 @@ function createSimulatedControls(
   strings: ReturnType<typeof StringManager.prototype.getSourceStrings>,
   a11y: ScreenControlA11yStrings,
 ): Node {
-  const helpText = StringManager.getInstance().getA11yHelpText();
+  const helpText = StringManager.getInstance().getCommonA11yStrings().helpText;
   const activityControl = new NumberControl(
     strings.activityStringProperty,
     model.simulatedSource.activityProperty,

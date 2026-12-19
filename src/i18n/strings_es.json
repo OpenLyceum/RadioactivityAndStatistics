@@ -142,36 +142,38 @@
         "binWidthControl": "Ancho de clase del histograma en cuentas"
       }
     },
-    "helpText": {
-      "activitySlider": "Ajustar la tasa media de desintegración de la fuente de Poisson simulada.",
-      "speedRadioGroup": "Acelerar el reloj simulado para acumular intervalos de conteo más rápido.",
-      "intervalControl": "Ajustar la duración de cada intervalo de conteo; bloqueado durante la grabación.",
-      "samplesPerRunControl": "Definir cuántos intervalos grabar antes de detenerse automáticamente.",
-      "continuousCheckbox": "Seguir recogiendo intervalos hasta que pulse Detener.",
-      "exportButton": "Descargar los intervalos recogidos, las estadísticas y el histograma en un archivo CSV.",
-      "chartViewRadioGroup": "Alternar entre el histograma de cuentas por intervalo y la serie temporal de la tasa de conteo.",
-      "poissonCheckbox": "Superponer la distribución discreta de Poisson ajustada a la media de la muestra.",
-      "gaussianPredictionCheckbox": "Superponer la curva gaussiana con desviación estándar igual a la raíz cuadrada de la media.",
-      "gaussianFitCheckbox": "Superponer un ajuste gaussiano por mínimos cuadrados no lineales a las barras del histograma.",
-      "autoBinWidthCheckbox": "Elegir automáticamente el ancho de clase del histograma según la dispersión de los datos.",
-      "binWidthControl": "Ajustar manualmente el ancho de clase del histograma cuando el modo automático está desactivado."
-    },
-    "responses": {
-      "recordingStarted": "Grabación iniciada.",
-      "recordingStopped": "Grabación detenida.",
-      "runCompletedPattern": "Serie finalizada: {{count}} muestras recogidas, media de {{mean}} cuentas por intervalo.",
-      "runCleared": "Mediciones recogidas borradas.",
-      "csvExported": "Mediciones exportadas a CSV.",
-      "chartViewHistogram": "Mostrando el histograma de distribución y las estadísticas.",
-      "chartViewCountRate": "Mostrando la tasa de conteo en el tiempo y la tabla de datos.",
-      "poissonShown": "Curva de predicción de Poisson visible.",
-      "poissonHidden": "Curva de predicción de Poisson oculta.",
-      "gaussianPredictionShown": "Curva de predicción gaussiana visible.",
-      "gaussianPredictionHidden": "Curva de predicción gaussiana oculta.",
-      "gaussianFitShown": "Curva de ajuste gaussiano visible.",
-      "gaussianFitHidden": "Curva de ajuste gaussiano oculta.",
-      "autoBinWidthEnabled": "Ancho de clase automático activado.",
-      "autoBinWidthDisabled": "Ancho de clase automático desactivado; ancho de clase manual activo."
+    "common": {
+      "helpText": {
+        "activitySlider": "Ajustar la tasa media de desintegración de la fuente de Poisson simulada.",
+        "speedRadioGroup": "Acelerar el reloj simulado para acumular intervalos de conteo más rápido.",
+        "intervalControl": "Ajustar la duración de cada intervalo de conteo; bloqueado durante la grabación.",
+        "samplesPerRunControl": "Definir cuántos intervalos grabar antes de detenerse automáticamente.",
+        "continuousCheckbox": "Seguir recogiendo intervalos hasta que pulse Detener.",
+        "exportButton": "Descargar los intervalos recogidos, las estadísticas y el histograma en un archivo CSV.",
+        "chartViewRadioGroup": "Alternar entre el histograma de cuentas por intervalo y la serie temporal de la tasa de conteo.",
+        "poissonCheckbox": "Superponer la distribución discreta de Poisson ajustada a la media de la muestra.",
+        "gaussianPredictionCheckbox": "Superponer la curva gaussiana con desviación estándar igual a la raíz cuadrada de la media.",
+        "gaussianFitCheckbox": "Superponer un ajuste gaussiano por mínimos cuadrados no lineales a las barras del histograma.",
+        "autoBinWidthCheckbox": "Elegir automáticamente el ancho de clase del histograma según la dispersión de los datos.",
+        "binWidthControl": "Ajustar manualmente el ancho de clase del histograma cuando el modo automático está desactivado."
+      },
+      "responses": {
+        "recordingStarted": "Grabación iniciada.",
+        "recordingStopped": "Grabación detenida.",
+        "runCompletedPattern": "Serie finalizada: {{count}} muestras recogidas, media de {{mean}} cuentas por intervalo.",
+        "runCleared": "Mediciones recogidas borradas.",
+        "csvExported": "Mediciones exportadas a CSV.",
+        "chartViewHistogram": "Mostrando el histograma de distribución y las estadísticas.",
+        "chartViewCountRate": "Mostrando la tasa de conteo en el tiempo y la tabla de datos.",
+        "poissonShown": "Curva de predicción de Poisson visible.",
+        "poissonHidden": "Curva de predicción de Poisson oculta.",
+        "gaussianPredictionShown": "Curva de predicción gaussiana visible.",
+        "gaussianPredictionHidden": "Curva de predicción gaussiana oculta.",
+        "gaussianFitShown": "Curva de ajuste gaussiano visible.",
+        "gaussianFitHidden": "Curva de ajuste gaussiano oculta.",
+        "autoBinWidthEnabled": "Ancho de clase automático activado.",
+        "autoBinWidthDisabled": "Ancho de clase automático desactivado; ancho de clase manual activo."
+      }
     }
   },
   "preferences": {

@@ -142,36 +142,38 @@
         "binWidthControl": "Histogram bin width in counts"
       }
     },
-    "helpText": {
-      "activitySlider": "Set the average decay rate of the simulated Poisson source.",
-      "speedRadioGroup": "Speed up the simulated clock to collect counting intervals faster.",
-      "intervalControl": "Set the duration of each counting interval; locked while recording.",
-      "samplesPerRunControl": "Set how many intervals to record before stopping automatically.",
-      "continuousCheckbox": "Keep collecting intervals until you press Stop.",
-      "exportButton": "Download the collected intervals, statistics, and histogram as a CSV file.",
-      "chartViewRadioGroup": "Switch between the counts-per-interval histogram and the count-rate time series.",
-      "poissonCheckbox": "Overlay the discrete Poisson distribution matched to the sample mean.",
-      "gaussianPredictionCheckbox": "Overlay the Gaussian curve with standard deviation equal to the square root of the mean.",
-      "gaussianFitCheckbox": "Overlay a nonlinear least-squares Gaussian fit to the histogram bars.",
-      "autoBinWidthCheckbox": "Choose the histogram bin width automatically from the data spread.",
-      "binWidthControl": "Set the histogram bin width manually when automatic binning is off."
-    },
-    "responses": {
-      "recordingStarted": "Recording started.",
-      "recordingStopped": "Recording stopped.",
-      "runCompletedPattern": "Run finished: {{count}} samples collected, mean {{mean}} counts per interval.",
-      "runCleared": "Collected measurements cleared.",
-      "csvExported": "Measurements exported to CSV.",
-      "chartViewHistogram": "Showing histogram distribution and summary statistics.",
-      "chartViewCountRate": "Showing count rate over time and data table.",
-      "poissonShown": "Poisson prediction curve shown.",
-      "poissonHidden": "Poisson prediction curve hidden.",
-      "gaussianPredictionShown": "Gaussian prediction curve shown.",
-      "gaussianPredictionHidden": "Gaussian prediction curve hidden.",
-      "gaussianFitShown": "Gaussian fit curve shown.",
-      "gaussianFitHidden": "Gaussian fit curve hidden.",
-      "autoBinWidthEnabled": "Automatic bin width enabled.",
-      "autoBinWidthDisabled": "Automatic bin width disabled; manual bin width active."
+    "common": {
+      "helpText": {
+        "activitySlider": "Set the average decay rate of the simulated Poisson source.",
+        "speedRadioGroup": "Speed up the simulated clock to collect counting intervals faster.",
+        "intervalControl": "Set the duration of each counting interval; locked while recording.",
+        "samplesPerRunControl": "Set how many intervals to record before stopping automatically.",
+        "continuousCheckbox": "Keep collecting intervals until you press Stop.",
+        "exportButton": "Download the collected intervals, statistics, and histogram as a CSV file.",
+        "chartViewRadioGroup": "Switch between the counts-per-interval histogram and the count-rate time series.",
+        "poissonCheckbox": "Overlay the discrete Poisson distribution matched to the sample mean.",
+        "gaussianPredictionCheckbox": "Overlay the Gaussian curve with standard deviation equal to the square root of the mean.",
+        "gaussianFitCheckbox": "Overlay a nonlinear least-squares Gaussian fit to the histogram bars.",
+        "autoBinWidthCheckbox": "Choose the histogram bin width automatically from the data spread.",
+        "binWidthControl": "Set the histogram bin width manually when automatic binning is off."
+      },
+      "responses": {
+        "recordingStarted": "Recording started.",
+        "recordingStopped": "Recording stopped.",
+        "runCompletedPattern": "Run finished: {{count}} samples collected, mean {{mean}} counts per interval.",
+        "runCleared": "Collected measurements cleared.",
+        "csvExported": "Measurements exported to CSV.",
+        "chartViewHistogram": "Showing histogram distribution and summary statistics.",
+        "chartViewCountRate": "Showing count rate over time and data table.",
+        "poissonShown": "Poisson prediction curve shown.",
+        "poissonHidden": "Poisson prediction curve hidden.",
+        "gaussianPredictionShown": "Gaussian prediction curve shown.",
+        "gaussianPredictionHidden": "Gaussian prediction curve hidden.",
+        "gaussianFitShown": "Gaussian fit curve shown.",
+        "gaussianFitHidden": "Gaussian fit curve hidden.",
+        "autoBinWidthEnabled": "Automatic bin width enabled.",
+        "autoBinWidthDisabled": "Automatic bin width disabled; manual bin width active."
+      }
     }
   },
   "preferences": {

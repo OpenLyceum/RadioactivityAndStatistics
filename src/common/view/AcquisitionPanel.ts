@@ -42,8 +42,8 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
     const stringManager = StringManager.getInstance();
     const strings = stringManager.getAcquisitionStrings();
     const readoutStrings = stringManager.getReadoutStrings();
-    const helpText = stringManager.getA11yHelpText();
-    const responses = stringManager.getA11yResponses();
+    const helpText = stringManager.getCommonA11yStrings().helpText;
+    const responses = stringManager.getCommonA11yStrings().responses;
     const disposables: { dispose: () => void }[] = [];
 
     const title = new Text(strings.titleStringProperty, {

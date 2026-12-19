@@ -125,14 +125,9 @@ export class StringManager {
     return stringProperties.a11y.device;
   }
 
-  /** Shared help text strings for interactive controls on both screens. */
-  public getA11yHelpText() {
-    return stringProperties.a11y.helpText;
-  }
-
-  /** Shared accessible context response strings for interactive actions. */
-  public getA11yResponses() {
-    return stringProperties.a11y.responses;
+  /** Accessibility strings shared by both screens: control help text and context responses. */
+  public getCommonA11yStrings() {
+    return stringProperties.a11y.common;
   }
 
   /** Labels for the source panel: connection and diagnostics. */
@@ -173,6 +168,11 @@ export class StringManager {
   /** Labels for the histogram / count-rate view switch. */
   public getChartViewStrings() {
     return stringProperties.chartView;
+  }
+
+  /** Accessibility strings for every screen, one group per screen key. */
+  public getA11yStrings() {
+    return stringProperties.a11y;
   }
 
   /**
