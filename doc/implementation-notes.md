@@ -1,9 +1,10 @@
-# Implementation notes — Radioactivity and Statistics
+# Radioactivity and Statistics — Implementation Notes
 
 Architecture, the PASCO protocol and the two wires it travels over, and the
-decisions that are not obvious from the code.
+decisions that are not obvious from the code. Counting statistics, histogram binning and curve
+fitting are in [model.md](./model.md).
 
-## Shape of the sim
+## Architecture
 
 Two screens, told apart only by which counting source they are fixed to, over
 one shared acquisition model and one shared view.
@@ -44,7 +45,9 @@ is the one view class both screens use. Composition keeps the shared
 acquisition model free of any one screen's assumptions, and a screen can no
 longer quietly change acquisition semantics for the other.
 
-## The count-source abstraction
+## Key design decisions
+
+### The count-source abstraction
 
 The single most load-bearing decision in the sim.
 
@@ -194,10 +197,12 @@ characteristic — the same one used for one-shot reads:
 
 Manual mode (what Preferences uses) sends the same voltage for both `V₁` and
 `V₂`. SPARKvue's "automatic" optimum is `(0, 0)`; this sim does not offer that
-mode. The Preferences slider spans 180–697 V in 8 V steps (SPARKvue's range),
-default 500 V, and is reapplied whenever the value changes while a counter is
-connected; `?tubeVoltage` validates against `TUBE_VOLTAGE_CONTROL_RANGE` via
-`isValidValue`. The beep checkbox likewise pushes immediately over BLE.
+mode. The Preferences → Simulation tab (backed by `radioactivityAndStatisticsQueryParameters.ts`)
+exposes four public settings: `?tubeVoltage` (`180–697 V` in `8 V` steps, default `500 V`,
+reapplied live when connected), `?beepEnabled` (default `true`, pushed live over BLE),
+`?showDiagnostics` (default `false`), and `?showSamplesPerRunControl` (default `false`, revealing
+the Samples-per-run slider). Developer-only parameters: `?usbTransport`, `?pollIntervalMs`, and
+`?debugTransport` (`?debugBluetooth`).
 
 ### Web Bluetooth constraints
 
@@ -304,24 +309,18 @@ and to a colour-blind reader without relying on hue at all.
 
 ## Testing
 
-Requires Node 26 (`engines.node` and `devEngines.runtime`). `npm test` runs the
-Vitest unit suite under `tests/`, mirroring `src/`:
+Unit suites under `tests/` (`npm test`):
 
 | File | Covers |
 |---|---|
-| `common/hardware/PascoProtocol.test.ts` | UUIDs, name parsing, base-64 alphabet, packet decode, register wraparound, USB vendor id and the looser USB name check |
-| `common/model/Statistics.test.ts` | Welford accuracy, log-gamma, Poisson (variance = mean), Poisson→Gaussian convergence |
-| `common/model/Histogram.test.ts` | binning, conservation, per-bin Poisson expectation, bin-count targeting |
-| `common/model/GaussianFit.test.ts` | parameter recovery, degrees of freedom, robustness on ragged data |
-| `common/model/csvExport.test.ts` | column contract, CRLF, quoting, filename stamping |
-| `common/model/RadioactivityModel.test.ts` | counting cycle, auto-stop, count conservation, interval drift, dt clamping |
-| `memory-leak.test.ts` | `WeakRef` dispose regression on `SimulatedCountSource`, `GeigerCountSource`, `RadioactivityModel`, `CountRateDisplayNode`, `SimulationScreenSummaryContent`, and `DeviceScreenSummaryContent` |
-| `fuzz/fuzz.spec.ts` | Playwright pointer/keyboard fuzz smoke (`npm run test:fuzz`) |
-| `soak/` | headless and browser memory-leak soaks (`npm run test:soak`) |
-| `*.node-test.ts` | dependency-cruiser and Biome plugin checks (`npm run test:architecture`) |
+| `tests/common/hardware/PascoProtocol.test.ts` | UUIDs, name parsing, base-64 alphabet, packet decode, register wraparound, USB vendor id and looser USB name check |
+| `tests/common/model/Statistics.test.ts` | Welford accuracy, log-gamma, Poisson (`variance = mean`), Poisson→Gaussian convergence |
+| `tests/common/model/Histogram.test.ts` | Integer binning, conservation, per-bin Poisson expectation, 8–30 bin-count targeting |
+| `tests/common/model/GaussianFit.test.ts` | Parameter recovery, degrees of freedom, robustness on ragged data |
+| `tests/common/model/csvExport.test.ts` | Column contract, CRLF, quoting, filename stamping |
+| `tests/common/model/RadioactivityModel.test.ts` | Counting cycle, auto-stop, count conservation, interval drift, `dt` clamping |
+| `tests/memory-leak.test.ts` | WeakRef/GC disposal on `SimulatedCountSource`, `GeigerCountSource`, `RadioactivityModel`, `CountRateDisplayNode` and both `*ScreenSummaryContent` classes |
 
-CI also enforces `npm run check:architecture` (dependency-cruiser) and
-`npm run check:unused` (Knip). The protocol tests matter disproportionately: that
-code was reverse-engineered rather than written against a spec, and a wrong UUID
-or mis-decoded name fails at connect time with a browser error that says nothing
-about the cause.
+The protocol tests matter disproportionately: that code was reverse-engineered rather than written
+against a published spec, and a wrong UUID or mis-decoded name fails at connect time with an opaque
+browser error.

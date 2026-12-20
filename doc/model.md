@@ -1,10 +1,14 @@
-# Model — Radioactivity and Statistics
+# Radioactivity and Statistics — Model
 
-The physics this simulation is about, and the choices behind how it is computed.
+The physics this simulation is about, and the choices behind how it is computed. Architecture and
+PASCO Geiger-counter protocol details are in
+[implementation-notes.md](./implementation-notes.md).
 
-## What is being measured
+## Overview
 
-A radioactive source decays at random. Each nucleus decays independently, and
+A radioactive source decays at random — simulated on the **Simulation** screen or measured live
+with a PASCO Wireless Geiger Counter on the **Geiger Counter** screen. Each nucleus decays
+independently, and
 over any span short compared with the half-life the average rate is constant.
 Those two facts — independence and a constant mean rate — are the definition of
 a **Poisson process**, and they are the whole content of the sim.
@@ -132,3 +136,22 @@ measurements.
 See [`implementation-notes.md`](implementation-notes.md) for the PASCO Bluetooth
 protocol, the confirmed clear-on-read behaviour of the `CountRate` register
 under polling, and the status of the USB transport.
+
+## Simplifications and assumptions
+
+- **Stationary Poisson rate (no source depletion, dead time or background subtraction).** On the
+  Simulation screen the mean activity is strictly constant with zero detector dead time. On the
+  Geiger Counter screen, high count rates can incur physical Geiger–Müller dead-time losses and
+  ambient background is included in the raw counts unless measured separately by the class.
+- **Rounded-Gaussian Poisson draw above `λ = 30`.** Below `λ = 30` the simulated source uses
+  Knuth's exact product algorithm; at `λ ≥ 30` it draws a rounded normal variate.
+- **Empty-bin variance floor in Gaussian fits.** Poisson-weighted `χ²` fitting floors empty bins at
+  weight `1` (`σᵢ = 1`) so empty tails remain finite.
+
+## References
+
+- John R. Taylor, *An Introduction to Error Analysis*, 2nd ed. (University Science Books, 1997),
+  Ch. 11 (Poisson distribution, `σ = √λ`, and counting experiments) & Ch. 12 (`χ²` test).
+- Philip R. Bevington & D. Keith Robinson, *Data Reduction and Error Analysis for the Physical
+  Sciences*, 3rd ed., Poisson statistics and weighted Gaussian fitting.
+- PASCO Scientific, *Wireless Geiger Counter (PS-3238) Manual* (`012-16071`).
