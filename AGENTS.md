@@ -60,6 +60,8 @@ A11y strings live under the `a11y` key of each locale JSON, read through `String
 in the `types` array of **both** `tsconfig.json` and `tsconfig.test.json` — the
 tests import `src` modules that reference the Web Bluetooth and WebUSB globals.
 
+- `knip.json`: `scripts/probe/probe-server.mjs` and `scripts/probe/usb-probe.js` are entries; they are the hand-run USB bring-up tool for the PASCO Geiger counter, outside the sim bundle.
+
 ## Testing
 
 ### Hardware testing
