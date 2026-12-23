@@ -26,14 +26,18 @@ import { ScreenView, type ScreenViewOptions } from "scenerystack/sim";
 import { Utterance } from "scenerystack/utterance-queue";
 import { type ScreenControlA11yStrings, StringManager } from "../../i18n/StringManager.js";
 import { CENTRE_COLUMN_PADDING, PANEL_SPACING, SCREEN_VIEW_MARGIN } from "../../RadioactivityAndStatisticsConstants.js";
+import { GeigerErrorKind } from "../hardware/GeigerTransport.js";
 import { ChartViewType } from "../model/ChartViewType.js";
-import type { CountSourceTypeValue } from "../model/CountSource.js";
+import { CountSourceType, type CountSourceTypeValue } from "../model/CountSource.js";
+import type { GeigerConnectionError } from "../model/GeigerCountSource.js";
+import type { RadioactivityModel } from "../model/RadioactivityModel.js";
 import type { RadioactivityScreenModel } from "../model/RadioactivityScreenModel.js";
 import { FLAT_RESET_ALL_BUTTON_OPTIONS } from "../RadioactivityAndStatisticsButtonOptions.js";
 import { AcquisitionPanel } from "./AcquisitionPanel.js";
 import { ChartViewPanel } from "./ChartViewPanel.js";
 import { CountRateChartNode } from "./CountRateChartNode.js";
 import { CountRateDisplayNode } from "./CountRateDisplayNode.js";
+import { createConnectionDetailsProperty } from "./connectionDetailsProperty.js";
 import { DataTableNode } from "./DataTableNode.js";
 import { DistributionControlsPanel } from "./DistributionControlsPanel.js";
 import { HistogramNode } from "./HistogramNode.js";
@@ -86,6 +90,10 @@ export class RadioactivityScreenView extends ScreenView {
     };
     model.chartViewProperty.lazyLink(chartViewListener);
     acquisition.isRecordingProperty.lazyLink(recordingListener);
+
+    if (fixedSourceType === CountSourceType.GEIGER_COUNTER) {
+      this.announceConnectionChanges(acquisition);
+    }
     this.disposeEmitter.addListener(() => {
       model.chartViewProperty.unlink(chartViewListener);
       acquisition.isRecordingProperty.unlink(recordingListener);
@@ -197,12 +205,49 @@ export class RadioactivityScreenView extends ScreenView {
           sourcePanel,
           acquisitionPanel,
           chartViewPanel,
+          statisticsPanel,
           distributionControlsPanel,
           dataTable,
           resetAllButton,
         ],
       }),
     );
+  }
+
+  /** Announces every change in the connection to the counter, and what caused it. */
+  private announceConnectionChanges(acquisition: RadioactivityModel): void {
+    const geigerSource = acquisition.geigerSource;
+    const interruptedStringProperty = StringManager.getInstance().getAcquisitionStrings().interruptedStringProperty;
+    const connectionDetails = createConnectionDetailsProperty(geigerSource);
+    const utterance = new Utterance();
+    let isInterruptionPending = false;
+    const announce = (): void => {
+      // One message for both: a second response would cut the first one off.
+      utterance.alert = isInterruptionPending
+        ? `${interruptedStringProperty.value} ${connectionDetails.property.value}`
+        : connectionDetails.property.value;
+      isInterruptionPending = false;
+      this.addAccessibleContextResponse(utterance);
+    };
+    // The run is stopped just before the connection state changes.
+    const interruptedListener = (wasInterrupted: boolean): void => {
+      isInterruptionPending = wasInterrupted;
+    };
+    // Refused settings are the one problem that leaves the state unchanged.
+    const errorListener = (error: GeigerConnectionError | null): void => {
+      if (error?.kind === GeigerErrorKind.SETTINGS_FAILED) {
+        announce();
+      }
+    };
+    acquisition.wasInterruptedProperty.lazyLink(interruptedListener);
+    geigerSource.connectionStateProperty.lazyLink(announce);
+    geigerSource.connectionErrorProperty.lazyLink(errorListener);
+    this.disposeEmitter.addListener(() => {
+      acquisition.wasInterruptedProperty.unlink(interruptedListener);
+      geigerSource.connectionStateProperty.unlink(announce);
+      geigerSource.connectionErrorProperty.unlink(errorListener);
+      connectionDetails.dispose();
+    });
   }
 
   /** Resets view-side state. The charts and tables follow the model, so none. */

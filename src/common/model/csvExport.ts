@@ -14,12 +14,16 @@ import { toFixedNumber } from "scenerystack/dot";
 import { type CountSample, countRate } from "./CountSample.js";
 import type { Histogram } from "./Histogram.js";
 import { poissonExpectation } from "./Histogram.js";
+import type { RunSource } from "./RunSource.js";
 import type { SampleStatistics } from "./Statistics.js";
 
 /** Everything needed to describe a run in the exported file's header. */
 export type ExportContext = {
-  /** Human-readable source description, e.g. "Simulated" or a device serial. */
-  readonly sourceDescription: string;
+  /**
+   * What the run was measured from, e.g. "Simulated" or a device serial. More
+   * than one entry when the source or its activity changed during the run.
+   */
+  readonly sources: readonly RunSource[];
   /** Counting interval used for the run, in seconds. */
   readonly intervalSeconds: number;
   /** Summary statistics of the run. */
@@ -47,7 +51,11 @@ export function samplesToCsv(samples: readonly CountSample[], context: ExportCon
   const { statistics } = context;
   const lines: string[] = [
     `# Radioactivity and Statistics`,
-    `# Source,${escapeField(context.sourceDescription)}`,
+    ...context.sources.map(({ firstSample, description }, index) =>
+      index === 0
+        ? `# Source,${escapeField(description)}`
+        : `# Source from sample ${firstSample},${escapeField(description)}`,
+    ),
     `# Counting interval (s),${context.intervalSeconds}`,
     `# Samples,${statistics.sampleCount}`,
     `# Total counts,${statistics.total}`,

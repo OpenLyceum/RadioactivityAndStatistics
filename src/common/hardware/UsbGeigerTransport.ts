@@ -47,7 +47,9 @@
 import {
   DeviceSelectionCancelled,
   type GeigerDeviceInfo,
+  GeigerErrorKind,
   type GeigerTransportCallbacks,
+  GeigerTransportError,
   type TGeigerTransport,
   TransportKind,
   type TransportKindValue,
@@ -116,7 +118,7 @@ export class UsbGeigerTransport implements TGeigerTransport {
    */
   public async connect(): Promise<void> {
     if (!navigator.usb) {
-      throw new Error("WebUSB is not available in this browser");
+      throw new GeigerTransportError(GeigerErrorKind.UNSUPPORTED, "WebUSB is not available in this browser");
     }
 
     let device: USBDevice;
@@ -136,7 +138,10 @@ export class UsbGeigerTransport implements TGeigerTransport {
     // not carry the interface-id suffix, so only a name that names another
     // device is refused.
     if (device.productName && isOtherPascoDeviceName(device.productName)) {
-      throw new Error(`"${device.productName}" is not a PASCO Wireless Geiger Counter`);
+      throw new GeigerTransportError(
+        GeigerErrorKind.WRONG_DEVICE,
+        `"${device.productName}" is not a PASCO Wireless Geiger Counter`,
+      );
     }
 
     this.device = device;
@@ -209,14 +214,14 @@ export class UsbGeigerTransport implements TGeigerTransport {
     const usbInterface = configuration?.interfaces[0];
     const alternate = usbInterface?.alternates[0];
     if (!(usbInterface && alternate)) {
-      throw new Error("The PASCO USB bridge exposes no usable interface");
+      throw new GeigerTransportError(GeigerErrorKind.UNREACHABLE, "The PASCO USB bridge exposes no usable interface");
     }
 
     this.interfaceNumber = usbInterface.interfaceNumber;
     const bulkIn = alternate.endpoints.find((endpoint) => endpoint.direction === "in" && endpoint.type === "bulk");
     const bulkOut = alternate.endpoints.find((endpoint) => endpoint.direction === "out" && endpoint.type === "bulk");
     if (!(bulkIn && bulkOut)) {
-      throw new Error("The PASCO USB bridge exposes no bulk endpoint pair");
+      throw new GeigerTransportError(GeigerErrorKind.UNREACHABLE, "The PASCO USB bridge exposes no bulk endpoint pair");
     }
     this.inEndpoint = bulkIn.endpointNumber;
     this.outEndpoint = bulkOut.endpointNumber;
@@ -226,7 +231,7 @@ export class UsbGeigerTransport implements TGeigerTransport {
   private async send(command: ArrayBuffer): Promise<void> {
     const device = this.device;
     if (!(device && this.isConnected)) {
-      throw new Error("Geiger counter is not connected");
+      throw new GeigerTransportError(GeigerErrorKind.DISCONNECTED, "Geiger counter is not connected");
     }
     const bytes = new Uint8Array(command);
     trace("usb", `write -> ${toHex(bytes)}`);

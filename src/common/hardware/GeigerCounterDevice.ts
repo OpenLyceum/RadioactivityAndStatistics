@@ -22,6 +22,8 @@ import { BluetoothGeigerTransport } from "./BluetoothGeigerTransport.js";
 import {
   DeviceReadTimeout,
   type GeigerDeviceInfo,
+  GeigerErrorKind,
+  GeigerTransportError,
   type TGeigerTransport,
   TransportKind,
   type TransportKindValue,
@@ -110,9 +112,10 @@ export class GeigerCounterDevice {
   public async readSample(): Promise<GeigerSample> {
     const transport = this.requireTransport();
 
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const sample = new Promise<GeigerSample>((resolve, reject) => {
       // biome-ignore lint/plugin/no-native-timer: async host/hardware delay (not sim step)
-      const timeoutId = setTimeout(() => {
+      timeoutId = setTimeout(() => {
         this.pendingRead = null;
         reject(new DeviceReadTimeout());
       }, READ_TIMEOUT_MS);
@@ -123,7 +126,15 @@ export class GeigerCounterDevice {
       };
     });
 
-    await transport.sendSensorCommand(readOneSampleCommand(GEIGER_SAMPLE_BYTES));
+    try {
+      await transport.sendSensorCommand(readOneSampleCommand(GEIGER_SAMPLE_BYTES));
+    } catch (error) {
+      // Nothing was asked, so nothing will answer: drop the timeout too, or it
+      // would later reject a promise nobody holds.
+      clearTimeout(timeoutId);
+      this.pendingRead = null;
+      throw error;
+    }
     return sample;
   }
 
@@ -168,7 +179,7 @@ export class GeigerCounterDevice {
   private requireTransport(): TGeigerTransport {
     const transport = this.transport;
     if (!transport?.isConnected) {
-      throw new Error("Geiger counter is not connected");
+      throw new GeigerTransportError(GeigerErrorKind.DISCONNECTED, "Geiger counter is not connected");
     }
     return transport;
   }

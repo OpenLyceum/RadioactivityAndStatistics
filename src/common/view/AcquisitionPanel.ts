@@ -7,12 +7,13 @@ import { ACQUISITION_PANEL_SETTINGS } from "../../RadioactivityAndStatisticsCons
  *
  * Record and Stop are separate buttons that swap places rather than one button
  * with a changing label — a screen reader then announces a stable name for the
- * control it is on, and the accessible name never has to be recomputed.
+ * control it is on, and the accessible name never has to be recomputed. Focus
+ * moves with the swap; see {@link swapButtons}.
  */
 
 import type { TReadOnlyProperty } from "scenerystack/axon";
 import { DerivedProperty, PatternStringProperty } from "scenerystack/axon";
-import { HBox, Node, Text, VBox } from "scenerystack/scenery";
+import { HBox, Node, RichText, Text, VBox } from "scenerystack/scenery";
 import { NumberControl, PhetFont } from "scenerystack/scenery-phet";
 import { Checkbox, RectangularPushButton } from "scenerystack/sun";
 import type { ScreenControlA11yStrings } from "../../i18n/StringManager.js";
@@ -29,6 +30,7 @@ import {
 } from "../RadioactivityAndStatisticsControlOptions.js";
 import { RadioactivityAndStatisticsPanel } from "../RadioactivityAndStatisticsPanel.js";
 import { downloadCsv } from "./downloadCsv.js";
+import { swapButtons } from "./swapButtons.js";
 
 export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
   private readonly disposeAcquisitionPanel: () => void;
@@ -115,7 +117,6 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
 
     // ── Transport buttons ─────────────────────────────────────────────────────
     const isRecordingProperty = model.isRecordingProperty;
-    const notRecordingProperty = new DerivedProperty([isRecordingProperty], (isRecording) => !isRecording);
 
     const recordButton = new RectangularPushButton({
       ...FLAT_PANEL_PUSH_BUTTON_OPTIONS,
@@ -126,7 +127,8 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       listener: () => model.startRecording(),
       accessibleName: a11y.recordButtonStringProperty,
       accessibleContextResponse: responses.recordingStartedStringProperty,
-      visibleProperty: notRecordingProperty,
+      // Without a counter there is nothing to record but zeros.
+      enabledProperty: model.isSourceAvailableProperty,
     });
 
     const stopButton = new RectangularPushButton({
@@ -139,8 +141,8 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       listener: () => model.stopRecording(),
       accessibleName: a11y.stopButtonStringProperty,
       accessibleContextResponse: responses.recordingStoppedStringProperty,
-      visibleProperty: isRecordingProperty,
     });
+    const disposeButtonSwap = swapButtons(isRecordingProperty, [stopButton], [recordButton]);
 
     const hasSamplesProperty = new DerivedProperty([model.samplesProperty], (samples) => samples.length > 0);
 
@@ -168,8 +170,8 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
         // one the bars were drawn with.
         const isHistogram = chartViewProperty.value === ChartViewType.HISTOGRAM;
         const csv = samplesToCsv(model.samplesProperty.value, {
-          sourceDescription: model.sourceDescriptionProperty.value,
-          intervalSeconds: model.countingIntervalProperty.value,
+          sources: model.runSources,
+          intervalSeconds: model.runInterval,
           statistics: model.statisticsProperty.value,
           ...(isHistogram && { histogram: model.histogramProperty.value }),
         });
@@ -201,10 +203,39 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
       maxWidth: CONTROL_PANEL_WIDTH - ACQUISITION_PANEL_SETTINGS.PROGRESS_TEXT_MAX_WIDTH_OFFSET,
     });
 
+    // ── Notice ────────────────────────────────────────────────────────────────
+    // Why a run ended without being asked to, or what Record is about to do to
+    // the run on screen.
+    const noticeProperty = new DerivedProperty(
+      [
+        model.wasInterruptedProperty,
+        model.hasIntervalChangedProperty,
+        strings.interruptedStringProperty,
+        strings.intervalChangedStringProperty,
+      ],
+      (wasInterrupted, hasIntervalChanged, interrupted, intervalChanged) => {
+        if (wasInterrupted) {
+          return interrupted;
+        }
+        return hasIntervalChanged ? intervalChanged : "";
+      },
+    );
+    const noticeVisibleProperty = new DerivedProperty([noticeProperty], (notice) => notice.length > 0);
+    const noticeText = new RichText(noticeProperty, {
+      font: new PhetFont(ACQUISITION_PANEL_SETTINGS.PROGRESS_TEXT_FONT_SIZE),
+      fill: RadioactivityAndStatisticsColors.textColorProperty,
+      lineWrap: CONTROL_PANEL_WIDTH - ACQUISITION_PANEL_SETTINGS.PROGRESS_TEXT_MAX_WIDTH_OFFSET,
+      // Not accessibleParagraph, which cannot be empty.
+      tagName: "p",
+      innerContent: noticeProperty,
+      visibleProperty: noticeVisibleProperty,
+    });
+
     disposables.push(
+      noticeProperty,
+      noticeVisibleProperty,
       intervalEnabledProperty,
       samplesPerRunEnabledProperty,
-      notRecordingProperty,
       hasSamplesProperty,
       sampleCountProperty,
       boundedProgressProperty,
@@ -227,12 +258,14 @@ export class AcquisitionPanel extends RadioactivityAndStatisticsPanel {
           children: [new Node({ children: [recordButton, stopButton] }), clearButton, exportButton],
         }),
         progressText,
+        noticeText,
       ],
     });
 
     super(content, { minWidth: CONTROL_PANEL_WIDTH });
 
     this.disposeAcquisitionPanel = () => {
+      disposeButtonSwap();
       content.disposeSubtree();
       for (let i = disposables.length - 1; i >= 0; i--) {
         disposables[i]?.dispose();

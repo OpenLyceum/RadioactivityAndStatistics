@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { CountSourceType } from "../../../src/common/model/CountSource.js";
 
 import { RadioactivityModel } from "../../../src/common/model/RadioactivityModel.js";
+import { SimulatedCountSource } from "../../../src/common/model/SimulatedCountSource.js";
 
 /** Advances the model by `seconds`, in steps the model will not clamp. */
 function advance(model: RadioactivityModel, seconds: number, step = 0.5): void {
@@ -22,16 +23,25 @@ function advance(model: RadioactivityModel, seconds: number, step = 0.5): void {
 }
 
 describe("RadioactivityModel", () => {
-  it("keeps sample timestamps contiguous when resuming with a different interval", () => {
+  it("starts a new run when Record is pressed with a different interval", () => {
+    // Counts over 2 s and over 1 s are not samples of one distribution.
     const model = new RadioactivityModel();
     model.countingIntervalProperty.value = 2;
     model.startRecording();
     advance(model, 4);
     model.stopRecording();
     model.countingIntervalProperty.value = 1;
+
+    // Until then the run on screen stays, described by its own interval.
+    expect(model.samplesProperty.value).toHaveLength(2);
+    expect(model.hasIntervalChangedProperty.value).toBe(true);
+    expect(model.runInterval).toBe(2);
+
     model.startRecording();
     advance(model, 1);
-    expect(model.samplesProperty.value.map((sample) => sample.startTime)).toEqual([0, 2, 4]);
+    expect(model.samplesProperty.value.map((sample) => sample.duration)).toEqual([1]);
+    expect(model.runInterval).toBe(1);
+    expect(model.hasIntervalChangedProperty.value).toBe(false);
     model.dispose();
   });
 
@@ -212,12 +222,66 @@ describe("RadioactivityModel", () => {
     model.sourceTypeProperty.value = CountSourceType.GEIGER_COUNTER;
     expect(model.intervalCountsProperty.value).toBe(0);
 
-    // The Geiger source is not connected, so no counts arrive and the first
-    // interval on it is empty rather than inheriting the simulated total.
+    model.sourceTypeProperty.value = CountSourceType.SIMULATED;
+    expect(model.intervalCountsProperty.value).toBe(0);
+  });
+
+  it("refuses to record from a counter that is not connected", () => {
+    model.sourceTypeProperty.value = CountSourceType.GEIGER_COUNTER;
+    model.isContinuousProperty.value = true;
+    model.startRecording();
+    advance(model, 5);
+    expect(model.isRecordingProperty.value).toBe(false);
+    expect(model.samplesProperty.value).toEqual([]);
+  });
+
+  it("shows listeners the whole run by the time it stops on its own", () => {
+    const seen: number[] = [];
+    model.isRecordingProperty.lazyLink((isRecording) => {
+      if (!isRecording) {
+        seen.push(model.samplesProperty.value.length, model.statisticsProperty.value.sampleCount);
+      }
+    });
+    model.startRecording();
+    advance(model, 10);
+    expect(seen).toEqual([5, 5]);
+  });
+
+  it("describes a run by the conditions it was taken under, not by the controls", () => {
     model.isContinuousProperty.value = true;
     model.startRecording();
     advance(model, 2);
-    expect(model.samplesProperty.value.every((sample) => sample.counts === 0)).toBe(true);
+    model.simulatedSource.activityProperty.value = 50;
+    advance(model, 2);
+    model.stopRecording();
+    model.simulatedSource.activityProperty.value = 200;
+
+    expect(model.runSources).toEqual([
+      { firstSample: 1, description: "Simulated (true mean rate 20 counts/s)" },
+      { firstSample: 3, description: "Simulated (true mean rate 50 counts/s)" },
+    ]);
+    model.clearRun();
+    expect(model.runSources).toEqual([]);
+  });
+
+  it("starts the interval again when its length changes", () => {
+    model.countingIntervalProperty.value = 20;
+    advance(model, 19);
+    model.countingIntervalProperty.value = 10;
+    expect(model.intervalElapsedProperty.value).toBe(0);
+    expect(model.intervalCountsProperty.value).toBe(0);
+    model.step(0.5);
+    // Closing at once would report 19 s of counts over 10 s.
+    expect(model.lastCountRateProperty.value).toBe(0);
+  });
+
+  it("offers no fit until there are enough samples", () => {
+    model.isContinuousProperty.value = true;
+    model.startRecording();
+    advance(model, 9);
+    expect(model.gaussianFitProperty.value).toBeNull();
+    advance(model, 21);
+    expect(model.gaussianFitProperty.value?.converged).toBe(true);
   });
 
   it("derives statistics from the recorded counts", () => {
@@ -367,6 +431,28 @@ describe("RadioactivityModel speed multiplier", () => {
 });
 
 describe("SimulatedCountSource statistics", () => {
+  it("keeps the Poisson skew when one step covers a large mean", () => {
+    // A Gaussian draw has the right mean and spread but no skew, and then fits
+    // a long run better than the Poisson curve does.
+    const mean = 40;
+    const source = new SimulatedCountSource(mean);
+    const drawCount = 40000;
+    let sumSquares = 0;
+    let sumCubes = 0;
+    for (let i = 0; i < drawCount; i++) {
+      const before = source.totalCountsProperty.value;
+      source.step(1);
+      const deviation = source.totalCountsProperty.value - before - mean;
+      sumSquares += deviation ** 2;
+      sumCubes += deviation ** 3;
+    }
+    const skew = sumCubes / drawCount / (sumSquares / drawCount) ** 1.5;
+    // 1/√40 = 0.158, known here to about ±0.013.
+    expect(skew).toBeGreaterThan(0.09);
+    expect(skew).toBeLessThan(0.23);
+    source.dispose();
+  });
+
   it("produces counts whose variance matches their mean", () => {
     // The defining property of a Poisson process, and the thing the sim asks
     // students to verify. Checked loosely because it is itself a random draw.

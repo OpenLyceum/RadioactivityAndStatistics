@@ -2,7 +2,7 @@ import { GAUSSIAN_FIT_SETTINGS } from "../../RadioactivityAndStatisticsConstants
 /**
  * GaussianFit.ts
  *
- * Least-squares fit of a Gaussian to a binned count distribution, by the
+ * Maximum-likelihood fit of a Gaussian to a binned count distribution, by the
  * Levenberg–Marquardt method.
  *
  * ── Fit versus prediction ─────────────────────────────────────────────────────
@@ -11,15 +11,21 @@ import { GAUSSIAN_FIT_SETTINGS } from "../../RadioactivityAndStatisticsConstants
  *   - Poisson prediction — λ taken from the measured mean. No free parameters.
  *   - Gaussian prediction — μ = measured mean, σ = √mean. Also no free
  *     parameters: it asserts the Poisson relation σ = √λ.
- *   - Gaussian FIT — amplitude, μ and σ all floated to minimise χ². The
+ *   - Gaussian FIT — amplitude, μ and σ all floated to suit the data. The
  *     interesting comparison is the fitted σ against √mean; agreement is
  *     evidence the process really is Poisson.
  *
- * ── Weighting ─────────────────────────────────────────────────────────────────
- * A bin holding nᵢ measurements carries Poisson uncertainty √nᵢ, so each
- * residual is weighted by 1/nᵢ. Empty bins would give infinite weight, so their
- * uncertainty is floored at 1. Unweighted fitting would let the tall central
- * bins dominate and would systematically underestimate σ.
+ * ── Why likelihood rather than least squares ──────────────────────────────────
+ * On a short run most bins hold zero, one or two measurements. Weighted least
+ * squares assumes √nᵢ errors there, which is badly wrong, and will happily settle
+ * on an almost flat curve many times too wide. The Poisson likelihood of the bin
+ * contents, 2 Σ [mᵢ − nᵢ + nᵢ ln(nᵢ/mᵢ)], is right for any nᵢ including zero.
+ *
+ * ── Empty bins are data ───────────────────────────────────────────────────────
+ * A histogram stops at the smallest and largest count, but seeing nothing beyond
+ * them is what says the curve must come down. Empty bins are therefore added on
+ * both sides before fitting. They do not count towards χ² or its degrees of
+ * freedom, which describe the bins on screen.
  */
 
 /** Free parameters of the fitted curve, plus goodness-of-fit diagnostics. */
@@ -30,7 +36,7 @@ export type GaussianFitResult = {
   readonly mean: number;
   /** Fitted width. Compare against √mean to test the Poisson relation. */
   readonly standardDeviation: number;
-  /** Weighted sum of squared residuals at the solution. */
+  /** Squared residuals over the bins on screen, each weighted by 1/max(nᵢ, 1). */
   readonly chiSquare: number;
   /** Number of bins used, minus the three fitted parameters. */
   readonly degreesOfFreedom: number;
@@ -45,11 +51,17 @@ export type GaussianFitResult = {
 /** Maximum Levenberg–Marquardt iterations before giving up. */
 const MAXIMUM_ITERATIONS: number = GAUSSIAN_FIT_SETTINGS.MAXIMUM_ITERATIONS;
 
-/** Relative change in χ² below which the fit is considered converged. */
+/** Relative change in the likelihood statistic below which the fit is considered converged. */
 const CONVERGENCE_TOLERANCE: number = GAUSSIAN_FIT_SETTINGS.CONVERGENCE_TOLERANCE;
 
 /** Minimum number of bins needed to constrain three parameters. */
 const MINIMUM_BINS: number = GAUSSIAN_FIT_SETTINGS.MINIMUM_BINS;
+
+/** Empty bins added on each side of the data before fitting. */
+const PADDING_BINS: number = GAUSSIAN_FIT_SETTINGS.PADDING_BINS;
+
+/** Smallest model value used, so an empty tail cannot divide by zero. */
+const MINIMUM_MODEL_VALUE: number = GAUSSIAN_FIT_SETTINGS.MINIMUM_MODEL_VALUE;
 
 /** Damping above which the iteration is abandoned as stuck. */
 const MAXIMUM_DAMPING: number = GAUSSIAN_FIT_SETTINGS.MAXIMUM_DAMPING;
@@ -66,7 +78,7 @@ type Vector3 = readonly [number, number, number];
 /**
  * The upper triangle of a symmetric 3×3 matrix.
  *
- * JᵀWJ is symmetric by construction, so storing six entries instead of nine
+ * The curvature matrix JᵀWJ is symmetric by construction, so storing six entries instead of nine
  * removes the nested index loops — and with them a pile of bounds checks that
  * `noUncheckedIndexedAccess` would otherwise require at every access.
  */
@@ -82,15 +94,21 @@ type SymmetricMatrix3 = {
 /**
  * Fits A·exp(−½((x−μ)/σ)²) to binned data.
  *
- * @param binCenters - x value of each bin
- * @param binCounts - number of measurements in each bin
+ * @param occupiedCenters - x value of each bin, evenly spaced
+ * @param occupiedCounts - number of measurements in each bin
  * @returns the fit, or null when there is too little data to constrain it
  */
-export function fitGaussian(binCenters: readonly number[], binCounts: readonly number[]): GaussianFitResult | null {
-  const pointCount = Math.min(binCenters.length, binCounts.length);
-  if (pointCount < MINIMUM_BINS) {
+export function fitGaussian(
+  occupiedCenters: readonly number[],
+  occupiedCounts: readonly number[],
+): GaussianFitResult | null {
+  const occupiedBinCount = Math.min(occupiedCenters.length, occupiedCounts.length);
+  if (occupiedBinCount < MINIMUM_BINS) {
     return null;
   }
+
+  const { binCenters, binCounts } = padWithEmptyBins(occupiedCenters, occupiedCounts, occupiedBinCount);
+  const pointCount = binCenters.length;
 
   const initial = estimateInitialParameters(binCenters, binCounts, pointCount);
   if (!initial) {
@@ -98,7 +116,7 @@ export function fitGaussian(binCenters: readonly number[], binCounts: readonly n
   }
 
   let parameters = initial;
-  let chiSquare = computeChiSquare(binCenters, binCounts, pointCount, parameters);
+  let deviance = computeDeviance(binCenters, binCounts, pointCount, parameters);
   let damping: number = GAUSSIAN_FIT_SETTINGS.INITIAL_DAMPING;
   let converged = false;
   let iterations = 0;
@@ -119,8 +137,18 @@ export function fitGaussian(binCenters: readonly number[], binCounts: readonly n
       continue;
     }
 
-    const candidateChiSquare = computeChiSquare(binCenters, binCounts, pointCount, candidate);
-    if (candidateChiSquare >= chiSquare) {
+    const candidateDeviance = computeDeviance(binCenters, binCounts, pointCount, candidate);
+    const improvement = (deviance - candidateDeviance) / Math.max(deviance, 1);
+
+    // At the minimum a step changes nothing beyond rounding, in either direction.
+    if (Math.abs(improvement) < CONVERGENCE_TOLERANCE) {
+      if (improvement > 0) {
+        parameters = candidate;
+      }
+      converged = true;
+      break;
+    }
+    if (!(improvement > 0)) {
       damping *= GAUSSIAN_FIT_SETTINGS.DAMPING_INCREASE_FACTOR;
       if (damping > MAXIMUM_DAMPING) {
         break;
@@ -128,18 +156,13 @@ export function fitGaussian(binCenters: readonly number[], binCounts: readonly n
       continue;
     }
 
-    const improvement = (chiSquare - candidateChiSquare) / Math.max(chiSquare, Number.EPSILON);
     parameters = candidate;
-    chiSquare = candidateChiSquare;
+    deviance = candidateDeviance;
     damping = Math.max(damping / GAUSSIAN_FIT_SETTINGS.DAMPING_REDUCTION_FACTOR, GAUSSIAN_FIT_SETTINGS.MIN_DAMPING);
-
-    if (improvement < CONVERGENCE_TOLERANCE) {
-      converged = true;
-      break;
-    }
   }
 
-  const degreesOfFreedom = Math.max(1, pointCount - 3);
+  const degreesOfFreedom = Math.max(1, occupiedBinCount - 3);
+  const chiSquare = computeChiSquare(occupiedCenters, occupiedCounts, occupiedBinCount, parameters);
   const [amplitude, mean, standardDeviation] = parameters;
 
   return {
@@ -152,6 +175,29 @@ export function fitGaussian(binCenters: readonly number[], binCounts: readonly n
     converged,
     iterations,
   };
+}
+
+/** Extends the bins with empty ones on both sides, at the same spacing. */
+function padWithEmptyBins(
+  centers: readonly number[],
+  counts: readonly number[],
+  occupiedBinCount: number,
+): { binCenters: number[]; binCounts: number[] } {
+  const first = centers[0] ?? 0;
+  const spacing = (centers[1] ?? 0) - first;
+  const binCenters: number[] = [];
+  const binCounts: number[] = [];
+  for (let index = -PADDING_BINS; index < occupiedBinCount + PADDING_BINS; index++) {
+    binCenters.push(first + index * spacing);
+    binCounts.push(counts[index] ?? 0);
+  }
+  return { binCenters, binCounts };
+}
+
+/** Height of the curve at x, kept clear of zero. */
+function evaluateModel(x: number, [amplitude, mean, standardDeviation]: Parameters3): number {
+  const z = (x - mean) / standardDeviation;
+  return Math.max(amplitude * Math.exp(-0.5 * z * z), MINIMUM_MODEL_VALUE);
 }
 
 /**
@@ -182,17 +228,15 @@ function computeStep(
     const x = binCenters[i] ?? 0;
     const observed = binCounts[i] ?? 0;
 
-    // Poisson weighting: a bin holding n measurements is known to ±√n. Empty
-    // bins would carry infinite weight, so their uncertainty is floored at 1.
-    const weight = 1 / Math.max(observed, 1);
-
     const z = (x - mean) / standardDeviation;
-    const shape = Math.exp(-0.5 * z * z);
-    const model = amplitude * shape;
+    const model = evaluateModel(x, parameters);
     const residual = observed - model;
 
+    // Fisher scoring: a bin expected to hold m measurements has variance m.
+    const weight = 1 / model;
+
     // ∂f/∂A, ∂f/∂μ, ∂f/∂σ
-    const j0 = shape;
+    const j0 = model / amplitude;
     const j1 = (model * z) / standardDeviation;
     const j2 = (model * z * z) / standardDeviation;
 
@@ -229,8 +273,8 @@ function applyStep(parameters: Parameters3, step: Vector3): Parameters3 | null {
   const mean = parameters[1] + step[1];
   const standardDeviation = parameters[2] + step[2];
 
-  // A non-positive width is unphysical and divides by zero in the next residual.
-  if (!(standardDeviation > 0 && Number.isFinite(amplitude) && Number.isFinite(mean))) {
+  // A non-positive width or height is unphysical and has no likelihood.
+  if (!(standardDeviation > 0 && amplitude > 0 && Number.isFinite(amplitude) && Number.isFinite(mean))) {
     return null;
   }
   return [amplitude, mean, standardDeviation];
@@ -307,6 +351,22 @@ function estimateInitialParameters(
   return [peak, mean, standardDeviation];
 }
 
+/** Poisson likelihood-ratio statistic of the bin contents: zero for a perfect match. */
+function computeDeviance(
+  binCenters: readonly number[],
+  binCounts: readonly number[],
+  pointCount: number,
+  parameters: Parameters3,
+): number {
+  let deviance = 0;
+  for (let i = 0; i < pointCount; i++) {
+    const observed = binCounts[i] ?? 0;
+    const model = evaluateModel(binCenters[i] ?? 0, parameters);
+    deviance += 2 * (model - observed + (observed > 0 ? observed * Math.log(observed / model) : 0));
+  }
+  return deviance;
+}
+
 /** Weighted sum of squared residuals for one parameter set. */
 function computeChiSquare(
   binCenters: readonly number[],
@@ -314,13 +374,10 @@ function computeChiSquare(
   pointCount: number,
   parameters: Parameters3,
 ): number {
-  const [amplitude, mean, standardDeviation] = parameters;
   let chiSquare = 0;
   for (let i = 0; i < pointCount; i++) {
-    const x = binCenters[i] ?? 0;
     const observed = binCounts[i] ?? 0;
-    const z = (x - mean) / standardDeviation;
-    const residual = observed - amplitude * Math.exp(-0.5 * z * z);
+    const residual = observed - evaluateModel(binCenters[i] ?? 0, parameters);
     chiSquare += (residual * residual) / Math.max(observed, 1);
   }
   return chiSquare;

@@ -14,41 +14,40 @@ import { SIMULATED_COUNT_SOURCE_SETTINGS } from "../../RadioactivityAndStatistic
  */
 
 import { NumberProperty, Property, type TReadOnlyProperty } from "scenerystack/axon";
-import { dotRandom, roundSymmetric } from "scenerystack/dot";
+import { dotRandom } from "scenerystack/dot";
 import { CountSourceType, type CountSourceTypeValue, type TCountSource } from "./CountSource.js";
 
 /**
- * Above this expected number of events per step, Knuth's product algorithm
- * needs too many iterations and a Gaussian approximation is indistinguishable
- * (the relative error of the normal approximation is below a part in a thousand
- * by λ = 30).
+ * Largest mean handed to one pass of Knuth's algorithm, which compares a
+ * product of uniforms with e^(−λ) and would underflow for a very large λ.
  */
 const KNUTH_ALGORITHM_LIMIT: number = SIMULATED_COUNT_SOURCE_SETTINGS.KNUTH_ALGORITHM_LIMIT;
 
 /**
  * Draws from a Poisson distribution with the given mean.
  *
- * Small means use Knuth's algorithm — multiply uniforms until the product falls
- * below e^(−λ) — which is exact. Large means use a rounded Gaussian of matching
- * mean and variance, clamped at zero.
+ * Knuth's algorithm — multiply uniforms until the product falls below e^(−λ) —
+ * is exact. A large mean is split into equal parts and the draws are added,
+ * which is exact too: a sum of independent Poisson variables is Poisson. A
+ * Gaussian approximation would lose the skew, which is what separates the two
+ * theoretical curves the sim compares.
  */
 function samplePoisson(mean: number): number {
   if (!(mean > 0 && Number.isFinite(mean))) {
     return 0;
   }
 
-  if (mean < KNUTH_ALGORITHM_LIMIT) {
-    const threshold = Math.exp(-mean);
-    let count = 0;
+  const drawCount = Math.ceil(mean / KNUTH_ALGORITHM_LIMIT);
+  const threshold = Math.exp(-mean / drawCount);
+  let count = 0;
+  for (let draw = 0; draw < drawCount; draw++) {
     let product = dotRandom.nextDouble();
     while (product > threshold) {
       count += 1;
       product *= dotRandom.nextDouble();
     }
-    return count;
   }
-
-  return Math.max(0, roundSymmetric(mean + Math.sqrt(mean) * dotRandom.nextGaussian()));
+  return count;
 }
 
 export class SimulatedCountSource implements TCountSource {
@@ -59,6 +58,9 @@ export class SimulatedCountSource implements TCountSource {
 
   /** A simulated source is always ready. */
   public readonly isAvailableProperty: TReadOnlyProperty<boolean> = new Property(true);
+
+  public readonly runsOnOwnClock = false;
+  public readonly isSynchronized = true;
 
   private readonly mutableTotalCountsProperty: NumberProperty;
 
@@ -88,6 +90,11 @@ export class SimulatedCountSource implements TCountSource {
     if (events > 0) {
       this.mutableTotalCountsProperty.value += events;
     }
+  }
+
+  /** No-op: events are only ever generated inside step(), so there is no backlog. */
+  public discardBacklog(): void {
+    // Intentionally empty; see the doc comment.
   }
 
   public reset(): void {

@@ -4,7 +4,14 @@ import { chooseBinWidth, createHistogram } from "../../helpers/sampleSummaries.j
  */
 
 import { describe, expect, it } from "vitest";
-import { EMPTY_HISTOGRAM, gaussianCurve, poissonExpectation } from "../../../src/common/model/Histogram.js";
+import { fitGaussian } from "../../../src/common/model/GaussianFit.js";
+import {
+  EMPTY_HISTOGRAM,
+  gaussianCurve,
+  plottedRange,
+  poissonExpectation,
+} from "../../../src/common/model/Histogram.js";
+import { poissonProbability } from "../../../src/common/model/Statistics.js";
 
 describe("createHistogram", () => {
   it("returns the empty histogram for no data", () => {
@@ -16,7 +23,7 @@ describe("createHistogram", () => {
     expect(histogram.minimumEdge).toBe(3);
     expect(histogram.binWidth).toBe(1);
     expect(histogram.binCounts).toEqual([2, 1, 3]);
-    expect(histogram.binCenters).toEqual([3.5, 4.5, 5.5]);
+    expect(histogram.binCenters).toEqual([3, 4, 5]);
     expect(histogram.totalSamples).toBe(6);
     expect(histogram.maximumBinCount).toBe(3);
   });
@@ -39,6 +46,20 @@ describe("createHistogram", () => {
     // possible outcomes per bin and produce a spurious comb pattern.
     expect(createHistogram([1, 2, 3], 0.25).binWidth).toBe(1);
     expect(createHistogram([1, 2, 3], 2.4).binWidth).toBe(2);
+  });
+
+  it("centres a wide bin on the integers it holds", () => {
+    // The bin [10, 15) holds the counts 10 to 14.
+    expect(createHistogram([13, 14, 27], 5).binCenters[0]).toBe(12);
+  });
+
+  it("widens a bin width too narrow for the data instead of piling up the tail", () => {
+    const values = Array.from({ length: 451 }, (_, index) => 3800 + index);
+    const histogram = createHistogram(values, 1);
+    expect(histogram.binWidth).toBe(3);
+    expect(histogram.binCounts.length).toBeLessThanOrEqual(200);
+    expect(histogram.maximumBinCount).toBe(3);
+    expect(plottedRange(histogram).maximum).toBeGreaterThan(4250);
   });
 
   it("handles every measurement being identical", () => {
@@ -132,6 +153,22 @@ describe("poissonExpectation", () => {
 });
 
 describe("gaussianCurve", () => {
+  it("peaks where the fitted curve does on ideal data", () => {
+    // Both curves are drawn over the same bars, so an offset of even half a
+    // count between them would hide the Poisson skew.
+    const values: number[] = [];
+    for (let k = 60; k <= 140; k++) {
+      const frequency = Math.round(5000 * poissonProbability(k, 100));
+      values.push(...Array.from({ length: frequency }, () => k));
+    }
+    const histogram = createHistogram(values, 1);
+    const curve = gaussianCurve(histogram, 100, 10, 810);
+    const peak = curve.reduce((best, point) => (point.y > best.y ? point : best));
+    expect(peak.x).toBeCloseTo(100, 0);
+    expect(fitGaussian(histogram.binCenters, histogram.binCounts)?.mean).toBeCloseTo(100, 0);
+    expect(Math.abs((fitGaussian(histogram.binCenters, histogram.binCounts)?.mean ?? 0) - peak.x)).toBeLessThan(0.15);
+  });
+
   it("is empty when there is no histogram to draw over", () => {
     expect(gaussianCurve(EMPTY_HISTOGRAM, 10, 3)).toEqual([]);
   });

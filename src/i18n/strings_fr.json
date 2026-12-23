@@ -18,6 +18,12 @@
     "transportUsb": "USB",
     "unsupportedBrowser": "Ce navigateur ne peut pas accéder aux appareils Bluetooth ou USB. Utilisez Chrome ou Edge.",
     "insecureContext": "La connexion à un compteur exige une page sécurisée (HTTPS).",
+    "errorDisconnected": "Le compteur Geiger s'est déconnecté. Vérifiez sa pile et sa portée, puis reconnectez-le.",
+    "errorNotResponding": "Le compteur Geiger ne répond plus. Reconnectez-le.",
+    "errorWrongDevice": "Cet appareil n'est pas un compteur Geiger sans fil PASCO.",
+    "errorUnreachable": "Le compteur a été trouvé, mais son canal de données n'a pas pu être ouvert.",
+    "errorSettingsFailed": "Comptage en cours, mais le réglage du bip ou de la tension du tube n'a pas pu être envoyé.",
+    "errorOtherPattern": "La connexion a échoué. Message du navigateur : {{detail}}",
     "tubeVoltage": "Tension du tube",
     "rawRegister": "Registre brut",
     "speedLabel": "Vitesse de la simulation",
@@ -33,7 +39,9 @@
     "record": "Enregistrer",
     "stop": "Arrêter",
     "clear": "Effacer",
-    "exportCsv": "Exporter en CSV"
+    "exportCsv": "Exporter en CSV",
+    "interrupted": "Enregistrement arrêté : le compteur n'est plus connecté.",
+    "intervalChanged": "L'intervalle de comptage a changé. Enregistrer commence une nouvelle série."
   },
   "readout": {
     "countRate": "Taux de comptage",
@@ -69,7 +77,8 @@
     "gaussianPrediction": "Gaussienne (σ = √moyenne)",
     "gaussianFit": "Ajustement gaussien",
     "binWidth": "Largeur de classe",
-    "autoBinWidth": "Largeur de classe automatique"
+    "autoBinWidth": "Largeur de classe automatique",
+    "binWidthUsedPattern": "Barres tracées avec une largeur de {{width}} pour contenir les données."
   },
   "rateChart": {
     "title": "Taux de comptage dans le temps",
@@ -118,6 +127,12 @@
         "controlArea": "La zone de contrôle permet de connecter ou déconnecter un compteur Geiger par Bluetooth ou USB, de choisir le graphique affiché, de régler l'intervalle de comptage et la longueur de la série, de démarrer et d'arrêter l'enregistrement, de choisir les courbes théoriques affichées, de régler la largeur de classe, d'exporter les données et de réinitialiser la simulation.",
         "interactionHint": "Connectez un compteur Geiger, recueillez une série de mesures, puis basculez entre l'histogramme et le graphique du taux de comptage pour voir ce que les données montrent."
       },
+      "connection": {
+        "disconnected": "Aucun compteur Geiger n'est connecté.",
+        "connecting": "Connexion au compteur Geiger en cours.",
+        "connected": "Le compteur Geiger est connecté.",
+        "error": "Il y a un problème de connexion avec le compteur Geiger."
+      },
       "currentDetails": "Aucune mesure n'a encore été recueillie.",
       "currentDetailsRecording": "Enregistrement en cours. {{count}} mesures recueillies jusqu'ici. Dernier taux de comptage : {{rate}} coups par seconde.",
       "currentDetailsCollected": "{{count}} mesures recueillies. Moyenne de {{mean}} coups par intervalle, écart-type de {{deviation}}, et la racine carrée de la moyenne vaut {{poisson}}.",
@@ -146,16 +161,26 @@
       "helpText": {
         "activitySlider": "Régler le taux moyen de désintégration de la source de Poisson simulée.",
         "speedRadioGroup": "Accélérer l'horloge simulée pour accumuler les intervalles de comptage plus vite.",
-        "intervalControl": "Régler la durée de chaque intervalle de comptage ; verrouillé pendant l'enregistrement.",
+        "intervalControl": "Régler la durée de chaque intervalle de comptage ; verrouillé pendant l'enregistrement. Enregistrer avec un nouvel intervalle commence une nouvelle série.",
         "samplesPerRunControl": "Définir combien d'intervalles enregistrer avant l'arrêt automatique.",
         "continuousCheckbox": "Poursuivre la collecte d'intervalles jusqu'à ce que vous appuyiez sur Arrêter.",
-        "exportButton": "Télécharger les intervalles recueillis, les statistiques et l'histogramme en fichier CSV.",
+        "exportButton": "Télécharger les intervalles recueillis et les statistiques en fichier CSV. La distribution par classes est incluse lorsque l'histogramme est affiché.",
         "chartViewRadioGroup": "Basculer entre l'histogramme des coups par intervalle et la série temporelle du taux de comptage.",
         "poissonCheckbox": "Superposer la distribution de Poisson discrète ajustée sur la moyenne de l'échantillon.",
         "gaussianPredictionCheckbox": "Superposer la courbe gaussienne dont l'écart-type vaut la racine carrée de la moyenne.",
-        "gaussianFitCheckbox": "Superposer un ajustement gaussien par moindres carrés non linéaires aux barres de l'histogramme.",
+        "gaussianFitCheckbox": "Superposer la courbe gaussienne la mieux ajustée aux barres de l'histogramme.",
         "autoBinWidthCheckbox": "Laisser la simulation choisir automatiquement la largeur de classe selon la dispersion des données.",
         "binWidthControl": "Régler manuellement la largeur de classe lorsque le mode automatique est désactivé."
+      },
+      "statistics": {
+        "sampleCountPattern": "Nombre d'échantillons : {{value}}",
+        "meanPattern": "Moyenne des coups par intervalle : {{value}}",
+        "standardDeviationPattern": "Écart-type des coups : {{value}}",
+        "poissonPredictionPattern": "Racine carrée de la moyenne, la prédiction de Poisson : {{value}}",
+        "standardErrorOfMeanPattern": "Écart-type de la moyenne : {{value}}",
+        "fittedSigmaPattern": "Sigma de la gaussienne ajustée : {{value}}",
+        "reducedChiSquarePattern": "Khi carré par degré de liberté de l'ajustement : {{value}}",
+        "notAvailable": "pas encore disponible"
       },
       "responses": {
         "recordingStarted": "Enregistrement démarré.",
@@ -185,6 +210,6 @@
     "tubeVoltage": "Tension du tube G-M",
     "tubeVoltageDescription": "Polarisation appliquée au tube G-M d'un compteur connecté. Utilisez une expérience de plateau pour explorer comment le taux de coups dépend de la tension.",
     "showSamplesPerRunControl": "Contrôle des échantillons par série",
-    "showSamplesPerRunControlDescription": "Ajoute un curseur au panneau d'acquisition pour modifier le nombre d'échantillons qu'une série limitée recueille. Sinon, chaque série recueille un nombre fixe d'échantillons."
+    "showSamplesPerRunControlDescription": "Ajoute un curseur au panneau d'acquisition pour modifier le nombre d'échantillons qu'une série limitée recueille. Par défaut, une série se poursuit jusqu'à ce que vous appuyiez sur Arrêter."
   }
 }

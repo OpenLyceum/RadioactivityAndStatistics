@@ -44,6 +44,23 @@ export type TCountSource = {
   readonly isAvailableProperty: TReadOnlyProperty<boolean>;
 
   /**
+   * True when events accumulate in real time whether or not the sim is being
+   * stepped, as on hardware. Time that passes unstepped then has to be thrown
+   * away together with its counts.
+   */
+  readonly runsOnOwnClock: boolean;
+
+  /**
+   * Whether the running total is up to date with the source. False while a
+   * hardware source still holds counts from before it was last observed, so an
+   * interval opened now would be credited with them.
+   */
+  readonly isSynchronized: boolean;
+
+  /** Drops counts registered but not yet reported; {@link isSynchronized} is false until that is done. */
+  discardBacklog(): void;
+
+  /**
    * Advances a source that runs on the sim's clock.
    *
    * Hardware sources ignore this — they advance from device packets, on the

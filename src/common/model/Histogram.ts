@@ -22,7 +22,10 @@ export type Histogram = {
   readonly minimumEdge: number;
   /** Number of measurements falling in each bin. */
   readonly binCounts: readonly number[];
-  /** Centre of each bin, for plotting. */
+  /**
+   * Centre of the integer counts each bin holds, for plotting. A unit bin is
+   * centred on its own count, so the bars line up with curves of the count.
+   */
   readonly binCenters: readonly number[];
   /** Total number of measurements binned. */
   readonly totalSamples: number;
@@ -209,12 +212,17 @@ export function createHistogramOf(tally: CountTally, binWidth?: number): Histogr
     return EMPTY_HISTOGRAM;
   }
 
-  const width = Math.max(1, roundSymmetric(binWidth ?? chooseBinWidthOf(tally)));
+  // A width too narrow for the data is raised until every measurement has a bin
+  // of its own range; lumping the tail into the last bin would draw a false bar.
+  let width = Math.max(1, roundSymmetric(binWidth ?? chooseBinWidthOf(tally)));
+  while (countBins(tally, width) > MAXIMUM_BIN_COUNT) {
+    width += 1;
+  }
 
   // Snap the first edge down to a multiple of the bin width so that re-binning
   // the same data with a different width keeps the bars aligned to the axis.
   const minimumEdge = Math.floor(tally.minimum / width) * width;
-  const binCount = Math.min(MAXIMUM_BIN_COUNT, Math.floor((tally.maximum - minimumEdge) / width) + 1);
+  const binCount = countBins(tally, width);
 
   const binCounts = new Array<number>(binCount).fill(0);
   let maximumBinCount = 0;
@@ -223,13 +231,13 @@ export function createHistogramOf(tally: CountTally, binWidth?: number): Histogr
     if (frequency === 0) {
       continue;
     }
-    const index = Math.min(binCount - 1, Math.max(0, Math.floor((value - minimumEdge) / width)));
+    const index = Math.floor((value - minimumEdge) / width);
     const binned = (binCounts[index] ?? 0) + frequency;
     binCounts[index] = binned;
     maximumBinCount = Math.max(maximumBinCount, binned);
   }
 
-  const binCenters = binCounts.map((_, index) => minimumEdge + (index + 0.5) * width);
+  const binCenters = binCounts.map((_, index) => minimumEdge + index * width + (width - 1) / 2);
 
   return {
     binWidth: width,
@@ -239,6 +247,20 @@ export function createHistogramOf(tally: CountTally, binWidth?: number): Histogr
     totalSamples: tally.totalSamples,
     maximumBinCount,
   };
+}
+
+/** How many bins of the given width the tally spans, from a first edge on a multiple of the width. */
+function countBins(tally: CountTally, width: number): number {
+  return Math.floor(tally.maximum / width) - Math.floor(tally.minimum / width) + 1;
+}
+
+/**
+ * The range the bars cover on a count axis. Bars are centred on the counts they
+ * hold, so a bin of the integers a…b is drawn from a − ½ to b + ½.
+ */
+export function plottedRange(histogram: Histogram): { minimum: number; maximum: number } {
+  const minimum = histogram.minimumEdge - 0.5;
+  return { minimum, maximum: minimum + histogram.binCounts.length * histogram.binWidth };
 }
 
 /**
@@ -283,8 +305,7 @@ export function gaussianCurve(
     return [];
   }
 
-  const start = histogram.minimumEdge;
-  const end = histogram.minimumEdge + histogram.binCounts.length * histogram.binWidth;
+  const { minimum: start, maximum: end } = plottedRange(histogram);
   const scale = histogram.totalSamples * histogram.binWidth;
 
   const points: { x: number; y: number }[] = [];

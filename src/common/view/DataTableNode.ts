@@ -8,7 +8,7 @@ import { DATA_TABLE_NODE_SETTINGS } from "../../RadioactivityAndStatisticsConsta
  * Beyond being the natural lab-notebook view of a run, the table is also the
  * accessibility relief for the charts: every value plotted on the histogram and
  * the rate chart is legible here as text, so nothing in the sim is conveyed by
- * colour or position alone.
+ * colour or position alone. It is a real table in the accessible DOM too.
  *
  * ── Row recycling ─────────────────────────────────────────────────────────────
  * A long run can hold hundreds of samples, but only a fixed window is ever
@@ -33,15 +33,17 @@ const COLUMN_FRACTIONS = [0.02, 0.26, 0.55, 0.99] as const;
 /** Which columns are right-aligned (numeric) rather than left-aligned. */
 const COLUMN_ALIGN = ["left", "left", "left", "right"] as const;
 
-/** One recycled row: four Text nodes plus its stripe. */
+/** One recycled row: a stripe and four Text nodes. */
 type TableRow = {
-  readonly stripe: Rectangle;
+  readonly node: Node;
   readonly cells: readonly Text[];
 };
 
 export class DataTableNode extends RadioactivityAndStatisticsPanel {
   private readonly rows: readonly TableRow[];
   private readonly emptyMessage: Text;
+  private readonly body: Node;
+  private readonly timeDecimals: number;
   private readonly disposeDataTableNode: () => void;
 
   public constructor(model: RadioactivityModel) {
@@ -60,6 +62,7 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
       strings.columnRateStringProperty,
     ];
     const header = new Node({
+      tagName: "tr",
       children: headerProperties.map(
         (property, column) =>
           new Text(property, {
@@ -67,6 +70,8 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
             fill: RadioactivityAndStatisticsColors.secondaryTextColorProperty,
             maxWidth: TABLE_WIDTH * DATA_TABLE_NODE_SETTINGS.HEADER_MAX_WIDTH_FACTOR,
             ...positionFor(column),
+            tagName: "th",
+            innerContent: property,
           }),
       ),
     });
@@ -78,7 +83,6 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
 
     // ── Recycled body rows ────────────────────────────────────────────────────
     const rows: TableRow[] = [];
-    const bodyChildren: Node[] = [];
     for (let rowIndex = 0; rowIndex < TABLE_VISIBLE_ROWS; rowIndex++) {
       const y = rowIndex * TABLE_ROW_HEIGHT;
 
@@ -94,14 +98,22 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
             fill: RadioactivityAndStatisticsColors.textColorProperty,
             maxWidth: TABLE_WIDTH * DATA_TABLE_NODE_SETTINGS.CELLS_MAX_WIDTH_FACTOR,
             ...positionFor(column, y + TABLE_ROW_HEIGHT / 2),
+            tagName: "td",
           }),
       );
 
-      rows.push({ stripe, cells });
-      bodyChildren.push(stripe, ...cells);
+      rows.push({ node: new Node({ tagName: "tr", children: [stripe, ...cells] }), cells });
     }
 
-    const body = new Node({ children: bodyChildren });
+    const rowNodes = rows.map((row) => row.node);
+    const body = new Node({
+      children: rowNodes,
+      tagName: "table",
+      labelTagName: "h3",
+      labelContent: strings.titleStringProperty,
+      // The header is laid out above the rule, but reads as the table's first row.
+      pdomOrder: [header, ...rowNodes],
+    });
 
     const emptyMessage = new Text(strings.emptyStringProperty, {
       font: new PhetFont(DATA_TABLE_NODE_SETTINGS.EMPTY_MESSAGE_FONT_SIZE),
@@ -109,6 +121,7 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
       maxWidth: TABLE_WIDTH,
       centerY: (TABLE_VISIBLE_ROWS * TABLE_ROW_HEIGHT) / 2,
       x: 0,
+      accessibleParagraph: strings.emptyStringProperty,
     });
 
     const content = new VBox({
@@ -121,6 +134,8 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
 
     this.rows = rows;
     this.emptyMessage = emptyMessage;
+    this.body = body;
+    this.timeDecimals = model.countingIntervalDecimalPlaces;
 
     // Only the tail of a run is ever on screen, so redraws are bounded work.
     const samplesListener = (samples: readonly CountSample[]) => this.updateRows(samples);
@@ -135,6 +150,7 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
   /** Rewrites the visible window of rows to show the most recent samples. */
   private updateRows(samples: readonly CountSample[]): void {
     this.emptyMessage.visible = samples.length === 0;
+    this.body.pdomVisible = samples.length > 0;
 
     const firstVisible = Math.max(0, samples.length - TABLE_VISIBLE_ROWS);
     for (let rowIndex = 0; rowIndex < this.rows.length; rowIndex++) {
@@ -143,17 +159,27 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
         continue;
       }
       const sample = samples[firstVisible + rowIndex];
-      const isUsed = sample !== undefined;
-      row.stripe.visible = isUsed;
+      row.node.visible = sample !== undefined;
 
       const values = sample
-        ? [String(sample.index), toFixed(sample.startTime, 1), String(sample.counts), toFixed(countRate(sample), 1)]
+        ? [
+            String(sample.index),
+            toFixed(sample.startTime, this.timeDecimals),
+            String(sample.counts),
+            toFixed(countRate(sample), 1),
+          ]
         : ["", "", "", ""];
 
       for (let column = 0; column < row.cells.length; column++) {
         const cell = row.cells[column];
         if (cell) {
-          cell.string = values[column] ?? "";
+          const value = values[column] ?? "";
+          cell.string = value;
+          cell.innerContent = value;
+          if (COLUMN_ALIGN[column] === "right") {
+            // The text grows from its left edge, so its right edge has to be put back.
+            cell.right = columnX(column);
+          }
         }
       }
     }
@@ -165,10 +191,14 @@ export class DataTableNode extends RadioactivityAndStatisticsPanel {
   }
 }
 
+/** Where a column is anchored: its left edge, or its right edge if right-aligned. */
+function columnX(column: number): number {
+  return (COLUMN_FRACTIONS[column] ?? 0) * TABLE_WIDTH;
+}
+
 /** Positioning options for a cell in the given column. */
 function positionFor(column: number, centerY?: number): Record<string, number> {
-  const fraction = COLUMN_FRACTIONS[column] ?? 0;
-  const x = fraction * TABLE_WIDTH;
+  const x = columnX(column);
   const horizontal = COLUMN_ALIGN[column] === "right" ? { right: x } : { left: x };
   return centerY === undefined ? horizontal : { ...horizontal, centerY };
 }

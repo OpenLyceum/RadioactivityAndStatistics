@@ -19,7 +19,7 @@ const SAMPLES: CountSample[] = [
 
 function csvFor(samples: readonly CountSample[], sourceDescription = "Simulated (true mean rate 20 counts/s)"): string {
   return samplesToCsv(samples, {
-    sourceDescription,
+    sources: [{ firstSample: 1, description: sourceDescription }],
     intervalSeconds: 1,
     statistics: computeStatistics(samples.map((sample) => sample.counts)),
   });
@@ -60,6 +60,19 @@ describe("samplesToCsv", () => {
     expect(csv).toContain(`# sqrt(mean) [Poisson prediction],${Number(Math.sqrt(20).toFixed(4))}`);
   });
 
+  it("says where in the run the source changed", () => {
+    const csv = samplesToCsv(SAMPLES, {
+      sources: [
+        { firstSample: 1, description: "Simulated (true mean rate 20 counts/s)" },
+        { firstSample: 3, description: "Simulated (true mean rate 50 counts/s)" },
+      ],
+      intervalSeconds: 1,
+      statistics: computeStatistics([18, 23, 19]),
+    });
+    expect(csv).toContain("# Source,Simulated (true mean rate 20 counts/s)\r\n");
+    expect(csv).toContain("# Source from sample 3,Simulated (true mean rate 50 counts/s)\r\n");
+  });
+
   it("quotes a source description containing a comma", () => {
     const csv = csvFor(SAMPLES, "Geiger counter, serial 123-456");
     expect(csv).toContain('# Source,"Geiger counter, serial 123-456"');
@@ -82,7 +95,7 @@ describe("samplesToCsv with a histogram", () => {
 
   function csvWithHistogram(binWidth?: number): string {
     return samplesToCsv(SAMPLES, {
-      sourceDescription: "Simulated",
+      sources: [{ firstSample: 1, description: "Simulated" }],
       intervalSeconds: 1,
       statistics: computeStatistics(counts),
       histogram: createHistogram(counts, binWidth),
@@ -109,9 +122,9 @@ describe("samplesToCsv with a histogram", () => {
     // Counts 18, 19, 23 with width 2 snap to bins starting at 18: [18,20) holds
     // two, [20,22) none, [22,24) one.
     expect(rows).toHaveLength(3);
-    expect(rows[0]?.startsWith("0,18,20,19,2,")).toBe(true);
-    expect(rows[1]?.startsWith("1,20,22,21,0,")).toBe(true);
-    expect(rows[2]?.startsWith("2,22,24,23,1,")).toBe(true);
+    expect(rows[0]?.startsWith("0,18,20,18.5,2,")).toBe(true);
+    expect(rows[1]?.startsWith("1,20,22,20.5,0,")).toBe(true);
+    expect(rows[2]?.startsWith("2,22,24,22.5,1,")).toBe(true);
   });
 
   it("records the bin width the bars were drawn with", () => {

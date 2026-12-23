@@ -55,6 +55,37 @@ export class DeviceReadTimeout extends Error {
   }
 }
 
+/** What went wrong with a counter, for the view to put into words. */
+export const GeigerErrorKind = {
+  /** The link dropped: flat battery, out of range, unplugged, or switched off. */
+  DISCONNECTED: "disconnected",
+  /** The link is open but reads go unanswered. */
+  NOT_RESPONDING: "notResponding",
+  /** The chosen device is not a Geiger counter. */
+  WRONG_DEVICE: "wrongDevice",
+  /** The browser does not implement this wire. */
+  UNSUPPORTED: "unsupported",
+  /** The device was found but its data channel could not be opened. */
+  UNREACHABLE: "unreachable",
+  /** Connected and counting, but the beep or voltage setting was refused. */
+  SETTINGS_FAILED: "settingsFailed",
+  /** Anything the browser reports in its own words. */
+  OTHER: "other",
+} as const;
+
+export type GeigerErrorKindValue = (typeof GeigerErrorKind)[keyof typeof GeigerErrorKind];
+
+/** A failure the sim itself recognises, as opposed to one raised by the browser. */
+export class GeigerTransportError extends Error {
+  public readonly kind: GeigerErrorKindValue;
+
+  public constructor(kind: GeigerErrorKindValue, message: string) {
+    super(message);
+    this.name = "GeigerTransportError";
+    this.kind = kind;
+  }
+}
+
 /** Callbacks a transport reports upward, supplied at construction. */
 export type GeigerTransportCallbacks = {
   /**

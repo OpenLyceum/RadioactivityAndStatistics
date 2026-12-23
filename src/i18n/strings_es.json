@@ -18,6 +18,12 @@
     "transportUsb": "USB",
     "unsupportedBrowser": "Este navegador no puede acceder a dispositivos Bluetooth o USB. Use Chrome o Edge.",
     "insecureContext": "La conexión con un contador requiere una página segura (HTTPS).",
+    "errorDisconnected": "El contador Geiger se desconectó. Compruebe la batería y el alcance, y vuelva a conectarlo.",
+    "errorNotResponding": "El contador Geiger dejó de responder. Vuelva a conectarlo.",
+    "errorWrongDevice": "Ese dispositivo no es un contador Geiger inalámbrico PASCO.",
+    "errorUnreachable": "Se encontró el contador, pero no se pudo abrir su canal de datos.",
+    "errorSettingsFailed": "Contando, pero no se pudo enviar el ajuste del pitido o del voltaje del tubo.",
+    "errorOtherPattern": "La conexión falló. Mensaje del navegador: {{detail}}",
     "tubeVoltage": "Voltaje del tubo",
     "rawRegister": "Registro sin procesar",
     "speedLabel": "Velocidad de la simulación",
@@ -33,7 +39,9 @@
     "record": "Grabar",
     "stop": "Detener",
     "clear": "Borrar",
-    "exportCsv": "Exportar CSV"
+    "exportCsv": "Exportar CSV",
+    "interrupted": "Grabación detenida: el contador ya no está conectado.",
+    "intervalChanged": "El intervalo de conteo ha cambiado. Grabar inicia una nueva serie."
   },
   "readout": {
     "countRate": "Tasa de conteo",
@@ -69,7 +77,8 @@
     "gaussianPrediction": "Gaussiana (σ = √media)",
     "gaussianFit": "Ajuste gaussiano",
     "binWidth": "Ancho de clase",
-    "autoBinWidth": "Ancho de clase automático"
+    "autoBinWidth": "Ancho de clase automático",
+    "binWidthUsedPattern": "Barras dibujadas con un ancho de {{width}} para abarcar los datos."
   },
   "rateChart": {
     "title": "Tasa de conteo en el tiempo",
@@ -118,6 +127,12 @@
         "controlArea": "El área de control permite conectar o desconectar un contador Geiger por Bluetooth o USB, elegir qué gráfico se muestra, fijar el intervalo de conteo y la longitud de la serie, iniciar y detener la grabación, elegir qué curvas teóricas mostrar, fijar el ancho de clase, exportar los datos y reiniciar la simulación.",
         "interactionHint": "Conecte un contador Geiger, recoja una serie de mediciones y luego alterne entre el histograma y el gráfico de la tasa de conteo para ver lo que muestran los datos."
       },
+      "connection": {
+        "disconnected": "No hay ningún contador Geiger conectado.",
+        "connecting": "Conectando con el contador Geiger.",
+        "connected": "El contador Geiger está conectado.",
+        "error": "Hay un problema con la conexión del contador Geiger."
+      },
       "currentDetails": "Todavía no se ha recogido ninguna medición.",
       "currentDetailsRecording": "Grabando. {{count}} mediciones recogidas hasta ahora. Última tasa de conteo: {{rate}} cuentas por segundo.",
       "currentDetailsCollected": "{{count}} mediciones recogidas. Media de {{mean}} cuentas por intervalo, desviación estándar de {{deviation}}, y la raíz cuadrada de la media es {{poisson}}.",
@@ -146,16 +161,26 @@
       "helpText": {
         "activitySlider": "Ajustar la tasa media de desintegración de la fuente de Poisson simulada.",
         "speedRadioGroup": "Acelerar el reloj simulado para acumular intervalos de conteo más rápido.",
-        "intervalControl": "Ajustar la duración de cada intervalo de conteo; bloqueado durante la grabación.",
+        "intervalControl": "Ajustar la duración de cada intervalo de conteo; bloqueado durante la grabación. Grabar con un intervalo nuevo inicia una nueva serie.",
         "samplesPerRunControl": "Definir cuántos intervalos grabar antes de detenerse automáticamente.",
         "continuousCheckbox": "Seguir recogiendo intervalos hasta que pulse Detener.",
-        "exportButton": "Descargar los intervalos recogidos, las estadísticas y el histograma en un archivo CSV.",
+        "exportButton": "Descargar los intervalos recogidos y las estadísticas en un archivo CSV. La distribución por clases se incluye mientras se muestra el histograma.",
         "chartViewRadioGroup": "Alternar entre el histograma de cuentas por intervalo y la serie temporal de la tasa de conteo.",
         "poissonCheckbox": "Superponer la distribución discreta de Poisson ajustada a la media de la muestra.",
         "gaussianPredictionCheckbox": "Superponer la curva gaussiana con desviación estándar igual a la raíz cuadrada de la media.",
-        "gaussianFitCheckbox": "Superponer un ajuste gaussiano por mínimos cuadrados no lineales a las barras del histograma.",
+        "gaussianFitCheckbox": "Superponer la curva gaussiana que mejor se ajusta a las barras del histograma.",
         "autoBinWidthCheckbox": "Elegir automáticamente el ancho de clase del histograma según la dispersión de los datos.",
         "binWidthControl": "Ajustar manualmente el ancho de clase del histograma cuando el modo automático está desactivado."
+      },
+      "statistics": {
+        "sampleCountPattern": "Número de muestras: {{value}}",
+        "meanPattern": "Media de cuentas por intervalo: {{value}}",
+        "standardDeviationPattern": "Desviación estándar de las cuentas: {{value}}",
+        "poissonPredictionPattern": "Raíz cuadrada de la media, la predicción de Poisson: {{value}}",
+        "standardErrorOfMeanPattern": "Desviación estándar de la media: {{value}}",
+        "fittedSigmaPattern": "Sigma de la gaussiana ajustada: {{value}}",
+        "reducedChiSquarePattern": "Ji cuadrado por grado de libertad del ajuste: {{value}}",
+        "notAvailable": "aún no disponible"
       },
       "responses": {
         "recordingStarted": "Grabación iniciada.",
@@ -185,6 +210,6 @@
     "tubeVoltage": "Voltaje del tubo G-M",
     "tubeVoltageDescription": "Polarización aplicada al tubo G-M de un contador conectado. Use un experimento de meseta para explorar cómo la tasa de cuentas depende del voltaje.",
     "showSamplesPerRunControl": "Control de muestras por serie",
-    "showSamplesPerRunControlDescription": "Añade un control deslizante al panel de adquisición para cambiar cuántas muestras recoge una serie limitada. De lo contrario, cada serie recoge un número fijo de muestras."
+    "showSamplesPerRunControlDescription": "Añade un control deslizante al panel de adquisición para cambiar cuántas muestras recoge una serie limitada. De forma predeterminada, una serie continúa hasta que pulse Detener."
   }
 }

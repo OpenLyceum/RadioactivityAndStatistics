@@ -18,6 +18,12 @@
     "transportUsb": "USB",
     "unsupportedBrowser": "This browser cannot reach Bluetooth or USB devices. Use Chrome or Edge.",
     "insecureContext": "Connecting to a counter needs a secure (HTTPS) page.",
+    "errorDisconnected": "The Geiger counter disconnected. Check its battery and range, then connect again.",
+    "errorNotResponding": "The Geiger counter stopped answering. Connect it again.",
+    "errorWrongDevice": "That device is not a PASCO Wireless Geiger Counter.",
+    "errorUnreachable": "The counter was found, but its data channel could not be opened.",
+    "errorSettingsFailed": "Counting, but the beep or tube voltage setting could not be sent.",
+    "errorOtherPattern": "The connection failed. The browser reported: {{detail}}",
     "tubeVoltage": "Tube voltage",
     "rawRegister": "Raw register",
     "speedLabel": "Simulation speed",
@@ -33,7 +39,9 @@
     "record": "Record",
     "stop": "Stop",
     "clear": "Clear",
-    "exportCsv": "Export CSV"
+    "exportCsv": "Export CSV",
+    "interrupted": "Recording stopped: the counter is no longer connected.",
+    "intervalChanged": "The counting interval has changed. Record starts a new run."
   },
   "readout": {
     "countRate": "Count rate",
@@ -69,7 +77,8 @@
     "gaussianPrediction": "Gaussian (σ = √mean)",
     "gaussianFit": "Gaussian fit",
     "binWidth": "Bin width",
-    "autoBinWidth": "Automatic bin width"
+    "autoBinWidth": "Automatic bin width",
+    "binWidthUsedPattern": "Bars drawn with width {{width}} to fit the data."
   },
   "rateChart": {
     "title": "Count rate over time",
@@ -118,6 +127,12 @@
         "controlArea": "The control area lets you connect or disconnect a Geiger counter over Bluetooth or USB, choose which chart is shown, set the counting interval and run length, start and stop recording, choose which theoretical curves to show, set the histogram bin width, export the data, and reset the simulation.",
         "interactionHint": "Connect a Geiger counter, collect a run of measurements, then switch between the histogram and the count-rate chart to see what the data shows."
       },
+      "connection": {
+        "disconnected": "No Geiger counter is connected.",
+        "connecting": "Connecting to the Geiger counter.",
+        "connected": "The Geiger counter is connected.",
+        "error": "There is a problem with the Geiger counter connection."
+      },
       "currentDetails": "No measurements have been collected yet.",
       "currentDetailsRecording": "Recording. {{count}} measurements collected so far. Latest count rate {{rate}} counts per second.",
       "currentDetailsCollected": "{{count}} measurements collected. Mean {{mean}} counts per interval, standard deviation {{deviation}}, and the square root of the mean is {{poisson}}.",
@@ -146,16 +161,26 @@
       "helpText": {
         "activitySlider": "Set the average decay rate of the simulated Poisson source.",
         "speedRadioGroup": "Speed up the simulated clock to collect counting intervals faster.",
-        "intervalControl": "Set the duration of each counting interval; locked while recording.",
+        "intervalControl": "Set the duration of each counting interval; locked while recording. Recording with a new interval starts a new run.",
         "samplesPerRunControl": "Set how many intervals to record before stopping automatically.",
         "continuousCheckbox": "Keep collecting intervals until you press Stop.",
-        "exportButton": "Download the collected intervals, statistics, and histogram as a CSV file.",
+        "exportButton": "Download the collected intervals and statistics as a CSV file. The binned distribution is included while the histogram is shown.",
         "chartViewRadioGroup": "Switch between the counts-per-interval histogram and the count-rate time series.",
         "poissonCheckbox": "Overlay the discrete Poisson distribution matched to the sample mean.",
         "gaussianPredictionCheckbox": "Overlay the Gaussian curve with standard deviation equal to the square root of the mean.",
-        "gaussianFitCheckbox": "Overlay a nonlinear least-squares Gaussian fit to the histogram bars.",
+        "gaussianFitCheckbox": "Overlay the Gaussian curve that best fits the histogram bars.",
         "autoBinWidthCheckbox": "Choose the histogram bin width automatically from the data spread.",
         "binWidthControl": "Set the histogram bin width manually when automatic binning is off."
+      },
+      "statistics": {
+        "sampleCountPattern": "Number of samples: {{value}}",
+        "meanPattern": "Mean counts per interval: {{value}}",
+        "standardDeviationPattern": "Standard deviation of the counts: {{value}}",
+        "poissonPredictionPattern": "Square root of the mean, the Poisson prediction: {{value}}",
+        "standardErrorOfMeanPattern": "Standard deviation of the mean: {{value}}",
+        "fittedSigmaPattern": "Sigma of the fitted Gaussian: {{value}}",
+        "reducedChiSquarePattern": "Chi-squared per degree of freedom of the fit: {{value}}",
+        "notAvailable": "not available yet"
       },
       "responses": {
         "recordingStarted": "Recording started.",
@@ -185,6 +210,6 @@
     "tubeVoltage": "G-M tube voltage",
     "tubeVoltageDescription": "Bias applied to a connected counter's G-M tube. Use a plateau experiment to explore how count rate depends on voltage.",
     "showSamplesPerRunControl": "Samples per run control",
-    "showSamplesPerRunControlDescription": "Adds a slider to the acquisition panel for changing how many samples a bounded run collects. Otherwise every run collects a fixed number of samples."
+    "showSamplesPerRunControlDescription": "Adds a slider to the acquisition panel for changing how many samples a bounded run collects. By default, a run continues until you press Stop."
   }
 }

@@ -90,19 +90,26 @@ small λ, where the distribution is skewed.
 
 **Integer bins.** Counts are integers, so bin edges stay on integers and the bin
 width is a positive integer. Fractional bins would capture differing numbers of
-possible outcomes and produce a spurious comb pattern.
+possible outcomes and produce a spurious comb pattern. Bars are drawn centred on
+the counts they hold, so a unit bar sits on its own count and lines up with the
+Gaussian curves. A chart holds at most 200 bins: a width too narrow for the data is
+widened, and the panel says which width was drawn.
 
 **Bin count, not just bin width.** Freedman–Diaconis (2·IQR·N^(−1/3)) optimises
 density estimation, not legibility: on the default 20-sample run it yields about
 four bars, which shows no distribution at all. The width is therefore narrowed
 until there are at least eight bins, and widened past thirty.
 
-**Poisson-weighted fitting.** The Gaussian fit minimises χ² with each bin
-weighted by 1/nᵢ, since a bin holding nᵢ measurements is known to ±√nᵢ. Empty
-bins are floored at 1. Unweighted fitting would let the tall central bins
-dominate and would systematically underestimate σ.
+**Maximum-likelihood fitting.** The Gaussian fit minimises the Poisson
+likelihood-ratio statistic 2 Σ [mᵢ − nᵢ + nᵢ ln(nᵢ/mᵢ)] for bins expected to hold mᵢ
+measurements and found to hold nᵢ. Least squares with √nᵢ errors is only right for
+well-filled bins. On a 20-sample run most bins hold zero, one or two, and it gave a σ
+wrong by more than a factor of two about a quarter of the time. Ten empty bins are
+added on each side before fitting, because seeing nothing beyond the extremes is part
+of the data. No fit is shown below ten samples, or if the iteration does not converge.
 
-**Reduced χ².** χ² per degree of freedom (bins − 3) is reported. Near 1 means
+**Reduced χ².** χ² per degree of freedom (bins − 3) is reported over the bins on
+screen, each weighted by 1/max(nᵢ, 1). Near 1 means
 the model describes the data about as well as the counting noise allows; much
 above 1 means it does not; much below 1 usually means the bins are too wide.
 
@@ -112,8 +119,9 @@ The simulated source draws the number of events in an interval directly from a
 Poisson distribution with mean = activity × dt, rather than simulating individual
 decays. That is exact — the count in a window of a Poisson process is itself
 Poisson — and makes the result independent of frame rate. Knuth's product
-algorithm is used below λ = 30 and a rounded Gaussian above it, where the two are
-indistinguishable.
+algorithm is used for λ up to 30. A larger λ is split into equal parts drawn separately
+and added, which is still exact. A Gaussian draw would lose the skew, and at 100× speed
+a whole interval can be a single draw.
 
 The simulated source matters pedagogically, not just as a fallback: it is the
 only source whose true λ is known, so it is the only place the σ = √λ prediction
@@ -129,7 +137,17 @@ Each interval's remainder is carried forward rather than zeroed, so intervals do
 not drift against the frame rate over a long run. A very large `dt` — what a
 backgrounded browser tab hands back on return — is clamped, because that elapsed
 wall time was never actually observed and must not become fabricated
-measurements.
+measurements. A real counter goes on counting during such a gap, or while another
+screen is showing, so on return the interval in progress is discarded together with
+the counts that arrived.
+
+A run has one counting interval. Changing it restarts the interval in progress, and
+recording again then starts a new run, since counts over different lengths of time are
+not one distribution. Changing the activity during a run is allowed, and the exported
+file says from which sample the new value applies.
+
+Without a connected counter there is nothing to record. If the counter is lost during a
+run, the run stops and keeps the intervals already completed.
 
 ## Hardware
 
@@ -143,10 +161,8 @@ under polling, and the status of the USB transport.
   Simulation screen the mean activity is strictly constant with zero detector dead time. On the
   Geiger Counter screen, high count rates can incur physical Geiger–Müller dead-time losses and
   ambient background is included in the raw counts unless measured separately by the class.
-- **Rounded-Gaussian Poisson draw above `λ = 30`.** Below `λ = 30` the simulated source uses
-  Knuth's exact product algorithm; at `λ ≥ 30` it draws a rounded normal variate.
-- **Empty-bin variance floor in Gaussian fits.** Poisson-weighted `χ²` fitting floors empty bins at
-  weight `1` (`σᵢ = 1`) so empty tails remain finite.
+- **Empty-bin variance floor in the reported `χ²`.** Empty bins get weight `1` (`σᵢ = 1`) so they
+  stay finite. The fit itself uses the likelihood and needs no floor.
 
 ## References
 

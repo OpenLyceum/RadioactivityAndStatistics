@@ -8,8 +8,23 @@
 
 import { describe, expect, it } from "vitest";
 import { fitGaussian } from "../../../src/common/model/GaussianFit.js";
+import { SimulatedCountSource } from "../../../src/common/model/SimulatedCountSource.js";
+import { createHistogram } from "../../helpers/sampleSummaries.js";
 
-/** Samples a Gaussian on unit bins, as a noiseless histogram would look. */
+/** Counts from consecutive one-second intervals of a simulated source. */
+function simulateRun(mean: number, sampleCount: number): number[] {
+  const source = new SimulatedCountSource(mean);
+  return Array.from({ length: sampleCount }, () => {
+    const before = source.totalCountsProperty.value;
+    source.step(1);
+    return source.totalCountsProperty.value - before;
+  });
+}
+
+/**
+ * Samples a Gaussian on unit bins, as a noiseless histogram would look. The range
+ * has to reach well into the tails: the fit takes bins beyond it to be empty.
+ */
 function syntheticHistogram(
   amplitude: number,
   mean: number,
@@ -37,7 +52,7 @@ describe("fitGaussian", () => {
   });
 
   it("recovers the parameters of a clean Gaussian", () => {
-    const { centers, counts } = syntheticHistogram(50, 20, 4, 5, 35);
+    const { centers, counts } = syntheticHistogram(50, 20, 4, -10, 50);
     const fit = fitGaussian(centers, counts);
 
     expect(fit).not.toBeNull();
@@ -56,7 +71,7 @@ describe("fitGaussian", () => {
   });
 
   it("reports a near-zero reduced chi-square on noiseless data", () => {
-    const { centers, counts } = syntheticHistogram(80, 30, 5, 10, 50);
+    const { centers, counts } = syntheticHistogram(80, 30, 5, -10, 70);
     const fit = fitGaussian(centers, counts);
     expect(fit?.reducedChiSquare).toBeLessThan(1e-6);
   });
@@ -82,6 +97,39 @@ describe("fitGaussian", () => {
     const fit = fitGaussian(centers, counts);
     expect(fit?.mean).toBeCloseTo(lambda, 2);
     expect(fit?.standardDeviation).toBeCloseTo(Math.sqrt(lambda), 2);
+  });
+
+  it("gives a sensible width on short random runs, whatever their mean", () => {
+    // Least squares over the occupied bins alone was off by more than a factor
+    // of two on over a quarter of these.
+    const runCount = 200;
+    for (const mean of [5, 20, 100]) {
+      let badFits = 0;
+      let ratioSum = 0;
+      for (let run = 0; run < runCount; run++) {
+        const histogram = createHistogram(simulateRun(mean, 20));
+        const fit = fitGaussian(histogram.binCenters, histogram.binCounts);
+        const ratio = fit?.converged ? fit.standardDeviation / Math.sqrt(mean) : 0;
+        ratioSum += ratio;
+        if (ratio < 0.5 || ratio > 2) {
+          badFits += 1;
+        }
+      }
+      // About one run in a thousand is this far out by chance.
+      expect(badFits).toBeLessThanOrEqual(4);
+      expect(ratioSum / runCount).toBeGreaterThan(0.9);
+      expect(ratioSum / runCount).toBeLessThan(1.03);
+    }
+  });
+
+  it("reports a reduced chi-square near one for a long run", () => {
+    let sum = 0;
+    for (let run = 0; run < 40; run++) {
+      const histogram = createHistogram(simulateRun(20, 200));
+      sum += fitGaussian(histogram.binCenters, histogram.binCounts)?.reducedChiSquare ?? 0;
+    }
+    expect(sum / 40).toBeGreaterThan(0.7);
+    expect(sum / 40).toBeLessThan(1.4);
   });
 
   it("keeps the fitted width positive even on ragged data", () => {

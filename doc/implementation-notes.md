@@ -22,12 +22,13 @@ src/
     model/      RadioactivityModel.ts  RadioactivityScreenModel.ts  CountSource.ts
                 ChartViewType.ts  SimulatedCountSource.ts  GeigerCountSource.ts
                 Statistics.ts  Histogram.ts  GaussianFit.ts  CountSample.ts
-                csvExport.ts  ConnectionState.ts
+                RunSource.ts  csvExport.ts  ConnectionState.ts
     view/       RadioactivityScreenView.ts  SourcePanel  AcquisitionPanel
                 ChartViewPanel  DataTableNode  StatisticsPanel  HistogramNode
                 CountRateChartNode  CountRateDisplayNode  chartTicks
                 DistributionControlsPanel  RadioactivityKeyboardHelpContent
-                currentDetailsProperty  downloadCsv
+                currentDetailsProperty  connectionDetailsProperty
+                connectionErrorTextProperty  swapButtons  downloadCsv
   simulation/   SimulationScreen.ts  model/SimulationModel.ts
                 view/SimulationScreenSummaryContent.ts
   device/       DeviceScreen.ts  model/DeviceModel.ts
@@ -65,6 +66,21 @@ downstream — statistics, histogram, fit, table, export — branches on the sou
 A corollary worth stating: `GeigerCountSource.step()` is deliberately empty. A
 real source must keep accumulating decays while the sim's clock is paused,
 because the physical process does not stop when a user presses pause.
+
+That leaves two clocks to keep together. joist stops stepping a screen that is not
+showing, or any screen in a hidden tab, and caps `dt` on return, while the counter keeps
+counting. `RadioactivityModel.synchronizeSource()` therefore compares the wall clock with
+the previous step. After a gap it calls `discardBacklog()`, and starts no interval until
+the source reports `isSynchronized`, which happens at the next read. The same rule covers
+the first read after connecting.
+
+### Connection failures
+
+`GeigerCountSource` reports a `GeigerErrorKind`, and the view words it
+(`connectionErrorTextProperty`); only a message raised by the browser is passed through.
+Every failure path goes through `fail()`, which closes the link. A refused beep or voltage
+setting is reported but does not stop polling. Losing the source stops a run in progress
+(`wasInterruptedProperty`).
 
 ## The transport abstraction
 
@@ -316,9 +332,10 @@ Unit suites under `tests/` (`npm test`):
 | `tests/common/hardware/PascoProtocol.test.ts` | UUIDs, name parsing, base-64 alphabet, packet decode, register wraparound, USB vendor id and looser USB name check |
 | `tests/common/model/Statistics.test.ts` | Welford accuracy, log-gamma, Poisson (`variance = mean`), Poisson→Gaussian convergence |
 | `tests/common/model/Histogram.test.ts` | Integer binning, conservation, per-bin Poisson expectation, 8–30 bin-count targeting |
-| `tests/common/model/GaussianFit.test.ts` | Parameter recovery, degrees of freedom, robustness on ragged data |
+| `tests/common/model/GaussianFit.test.ts` | Parameter recovery, degrees of freedom, robustness on ragged data and short random runs |
 | `tests/common/model/csvExport.test.ts` | Column contract, CRLF, quoting, filename stamping |
-| `tests/common/model/RadioactivityModel.test.ts` | Counting cycle, auto-stop, count conservation, interval drift, `dt` clamping |
+| `tests/common/model/RadioactivityModel.test.ts` | Counting cycle, auto-stop, count conservation, interval drift, `dt` clamping, run conditions, sampler skew |
+| `tests/common/model/GeigerCountSource.test.ts` | Connection, backlog discard, failed reads and settings, unobserved gaps and dropouts, on a fake transport |
 | `tests/memory-leak.test.ts` | WeakRef/GC disposal on `SimulatedCountSource`, `GeigerCountSource`, `RadioactivityModel`, `CountRateDisplayNode` and both `*ScreenSummaryContent` classes |
 
 The protocol tests matter disproportionately: that code was reverse-engineered rather than written

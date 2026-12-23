@@ -14,8 +14,13 @@ import { DISTRIBUTION_CONTROLS_PANEL_SETTINGS } from "../../RadioactivityAndStat
  * curves it appears to improve makes that easy to notice and discuss.
  */
 
-import { type BooleanProperty, DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
-import { Text, VBox } from "scenerystack/scenery";
+import {
+  type BooleanProperty,
+  DerivedProperty,
+  PatternStringProperty,
+  type TReadOnlyProperty,
+} from "scenerystack/axon";
+import { RichText, Text, VBox } from "scenerystack/scenery";
 import { NumberControl, PhetFont } from "scenerystack/scenery-phet";
 import { Checkbox } from "scenerystack/sun";
 import type { ScreenControlA11yStrings } from "../../i18n/StringManager.js";
@@ -143,6 +148,24 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
       },
     );
 
+    // The bars can need to be wider than asked, to cover the data in a bounded
+    // number of bins; say so rather than letting the control misreport them.
+    const binWidthUsedProperty = new DerivedProperty([model.histogramProperty], (histogram) => histogram.binWidth);
+    const binWidthNoteProperty = new PatternStringProperty(strings.binWidthUsedPatternStringProperty, {
+      width: binWidthUsedProperty,
+    });
+    const binWidthNoteVisibleProperty = new DerivedProperty(
+      [model.histogramProperty, model.manualBinWidthProperty],
+      (histogram, requestedWidth) => histogram.totalSamples > 0 && histogram.binWidth > requestedWidth,
+    );
+    const binWidthNote = new RichText(binWidthNoteProperty, {
+      font: new PhetFont(DISTRIBUTION_CONTROLS_PANEL_SETTINGS.BIN_WIDTH_NOTE_FONT_SIZE),
+      fill: RadioactivityAndStatisticsColors.secondaryTextColorProperty,
+      lineWrap: CONTROL_PANEL_WIDTH - DISTRIBUTION_CONTROLS_PANEL_SETTINGS.BIN_WIDTH_CONTROL_MAX_WIDTH_OFFSET,
+      accessibleParagraph: binWidthNoteProperty,
+      visibleProperty: binWidthNoteVisibleProperty,
+    });
+
     const content = new VBox({
       align: "left",
       spacing: DISTRIBUTION_CONTROLS_PANEL_SETTINGS.CONSTRUCTOR_SPACING,
@@ -155,6 +178,7 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
         gaussianFitCheckbox,
         autoBinWidthCheckbox,
         binWidthControl,
+        binWidthNote,
       ],
     });
 
@@ -162,6 +186,9 @@ export class DistributionControlsPanel extends RadioactivityAndStatisticsPanel {
 
     this.disposeDistributionControlsPanel = () => {
       content.disposeSubtree();
+      binWidthNoteVisibleProperty.dispose();
+      binWidthNoteProperty.dispose();
+      binWidthUsedProperty.dispose();
       manualBinWidthEnabledProperty.dispose();
     };
   }

@@ -63,8 +63,12 @@ export const HISTOGRAM_BAR_GAP = 2;
 
 // ── Data table (screen pixels) ────────────────────────────────────────────────
 
-/** How many sample rows the data table shows at once. */
-export const TABLE_VISIBLE_ROWS = 16;
+/**
+ * How many sample rows the data table shows at once: as many as fit between the
+ * live readout and the Reset All button. The newest measurement is in the last
+ * row, so that is the one an overflow would hide.
+ */
+export const TABLE_VISIBLE_ROWS = 11;
 
 /** Height of one data-table row. */
 export const TABLE_ROW_HEIGHT = 20;
@@ -135,7 +139,9 @@ export const BIN_WIDTH_RANGE = new Range(1, 20);
  * Largest dt the model will act on, in seconds.
  *
  * A backgrounded tab hands back one enormous dt on return. Counting it in full
- * would fabricate intervals for time the source was never observed.
+ * would fabricate intervals for time the source was never observed. For a source
+ * that runs on its own clock, a longer gap than this between two steps discards
+ * the interval in progress.
  */
 export const MAXIMUM_STEP_DT = 0.5;
 
@@ -205,8 +211,14 @@ export const GAUSSIAN_FIT_SETTINGS = {
   MIN_DAMPING: 1e-12,
   /** Maximum Levenberg–Marquardt iterations before giving up. */
   MAXIMUM_ITERATIONS: 100,
-  /** Relative change in χ² below which the fit is considered converged. */
+  /** Relative change in the likelihood statistic below which the fit is considered converged. */
   CONVERGENCE_TOLERANCE: 1e-8,
+  /** Empty bins added on each side of the data, which tell the fit where the distribution ends. */
+  PADDING_BINS: 10,
+  /** Fewest measurements worth fitting: below this the fitted width is mostly noise (count). */
+  MINIMUM_SAMPLES: 10,
+  /** Smallest model value used, so an empty tail cannot divide by zero (measurements per bin). */
+  MINIMUM_MODEL_VALUE: 1e-300,
   /** Minimum number of bins needed to constrain three parameters. */
   MINIMUM_BINS: 4,
   /** Damping above which the iteration is abandoned as stuck. */
@@ -239,7 +251,7 @@ export const HISTOGRAM_SETTINGS = {
 
 /** Settings for common/model/SimulatedCountSource.ts. */
 export const SIMULATED_COUNT_SOURCE_SETTINGS = {
-  /** Above this expected number of events per step, Knuth's product algorithm needs too many iterations and a Gaussian approximation is indistinguishable (the relative error of the normal approximation is below a part in a thousand by λ = 30). */
+  /** Largest mean given to one pass of Knuth's product algorithm (counts); a larger mean is split into several exact draws. */
   KNUTH_ALGORITHM_LIMIT: 30,
 } as const;
 
@@ -314,6 +326,8 @@ export const COUNT_RATE_CHART_NODE_SETTINGS = {
   MAXIMUM_PLOTTED_POINTS: 1000,
   /** Point plot radius (px). */
   POINT_PLOT_RADIUS: 2.5,
+  /** Most decimal places a tick label may need; trailing zeros are dropped. */
+  TICK_LABEL_DECIMALS: 3,
   /** Tick label options font size (px). */
   TICK_LABEL_OPTIONS_FONT_SIZE: 11,
   /** Axis title options font size (px). */
@@ -380,6 +394,8 @@ export const DISTRIBUTION_CONTROLS_PANEL_SETTINGS = {
   AUTO_BIN_WIDTH_CHECKBOX_FONT_SIZE: 12,
   /** Bin width control font size (px). */
   BIN_WIDTH_CONTROL_FONT_SIZE: 12,
+  /** Font size of the note giving the width actually drawn (px). */
+  BIN_WIDTH_NOTE_FONT_SIZE: 11,
   /** Constructor spacing (px). */
   CONSTRUCTOR_SPACING: 6,
 } as const;
@@ -454,9 +470,9 @@ export const SOURCE_PANEL_SETTINGS = {
   /** Disconnect button font size (px). */
   DISCONNECT_BUTTON_FONT_SIZE: 13,
   /** Unavailable text font size (px). */
-  UNAVAILABLE_TEXT_FONT_SIZE: 11,
+  UNAVAILABLE_TEXT_FONT_SIZE: 12,
   /** Error text font size (px). */
-  ERROR_TEXT_FONT_SIZE: 11,
+  ERROR_TEXT_FONT_SIZE: 12,
   /** Diagnostics spacing (px). */
   DIAGNOSTICS_SPACING: 4,
   /** Diagnostics font size (px). */

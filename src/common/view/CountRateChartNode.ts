@@ -25,7 +25,7 @@ import {
   TickLabelSet,
   TickMarkSet,
 } from "scenerystack/bamboo";
-import { Range, roundSymmetric, Vector2 } from "scenerystack/dot";
+import { Range, toFixedNumber, Vector2 } from "scenerystack/dot";
 import { Orientation } from "scenerystack/phet-core";
 import { HBox, Line, Node, type ProfileColorProperty, Text, VBox } from "scenerystack/scenery";
 import { PhetFont } from "scenerystack/scenery-phet";
@@ -248,7 +248,7 @@ export class CountRateChartNode extends VBox {
     // dense enough to subsample they would read as a solid band.
     this.pointPlot.setDataSet(stride === 1 ? points : []);
 
-    const meanRate = this.model.statisticsProperty.value.mean / this.model.countingIntervalProperty.value;
+    const meanRate = this.model.statisticsProperty.value.mean / this.model.runInterval;
     const xRange = this.chartTransform.modelXRange;
     this.meanPlot.setDataSet([new Vector2(xRange.min, meanRate), new Vector2(xRange.max, meanRate)]);
 
@@ -296,7 +296,7 @@ function legendEntry(
   });
 }
 
-/** Formats a tick value, dropping the decimal point on whole numbers. */
+/** Formats a tick value with as many decimals as it needs, so no two ticks read the same. */
 function formatTick(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(roundSymmetric(value * 10) / 10);
+  return String(toFixedNumber(value, COUNT_RATE_CHART_NODE_SETTINGS.TICK_LABEL_DECIMALS));
 }

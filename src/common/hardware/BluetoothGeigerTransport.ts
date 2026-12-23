@@ -22,7 +22,9 @@
 import {
   DeviceSelectionCancelled,
   type GeigerDeviceInfo,
+  GeigerErrorKind,
   type GeigerTransportCallbacks,
+  GeigerTransportError,
   type TGeigerTransport,
   TransportKind,
   type TransportKindValue,
@@ -99,7 +101,7 @@ export class BluetoothGeigerTransport implements TGeigerTransport {
    */
   public async connect(): Promise<void> {
     if (!navigator.bluetooth) {
-      throw new Error("Web Bluetooth is not available in this browser");
+      throw new GeigerTransportError(GeigerErrorKind.UNSUPPORTED, "Web Bluetooth is not available in this browser");
     }
 
     let device: BluetoothDevice;
@@ -120,7 +122,10 @@ export class BluetoothGeigerTransport implements TGeigerTransport {
     // A non-Geiger device can only arrive here if a user picked something whose
     // name merely starts the same way; refuse rather than misread its registers.
     if (device.name && !isGeigerCounterName(device.name)) {
-      throw new Error(`"${device.name}" is not a PASCO Wireless Geiger Counter`);
+      throw new GeigerTransportError(
+        GeigerErrorKind.WRONG_DEVICE,
+        `"${device.name}" is not a PASCO Wireless Geiger Counter`,
+      );
     }
 
     this.device = device;
@@ -128,7 +133,7 @@ export class BluetoothGeigerTransport implements TGeigerTransport {
 
     const server = await device.gatt?.connect();
     if (!server) {
-      throw new Error("Could not reach the device's GATT server");
+      throw new GeigerTransportError(GeigerErrorKind.UNREACHABLE, "Could not reach the device's GATT server");
     }
     this.server = server;
 
@@ -196,7 +201,7 @@ export class BluetoothGeigerTransport implements TGeigerTransport {
     channel: string,
   ): Promise<void> {
     if (!(characteristic && this.isConnected)) {
-      throw new Error("Geiger counter is not connected");
+      throw new GeigerTransportError(GeigerErrorKind.DISCONNECTED, "Geiger counter is not connected");
     }
     trace("ble", `write ${channel} -> ${toHex(new Uint8Array(command))}`);
     try {

@@ -12,6 +12,7 @@
 
 import { DerivedProperty, PatternStringProperty, type TReadOnlyProperty } from "scenerystack/axon";
 import { toFixed } from "scenerystack/dot";
+import { StringManager } from "../../i18n/StringManager.js";
 import type { RadioactivityModel } from "../model/RadioactivityModel.js";
 
 /** The three phrasings a screen's `a11y` group must supply. */
@@ -43,8 +44,12 @@ export function createCurrentDetailsProperty(
   const meanProperty = new DerivedProperty([model.statisticsProperty], (statistics) =>
     toFixed(statistics.mean, SPOKEN_DECIMALS),
   );
-  const deviationProperty = new DerivedProperty([model.statisticsProperty], (statistics) =>
-    toFixed(statistics.standardDeviation, SPOKEN_DECIMALS),
+  const notAvailableProperty = StringManager.getInstance().getCommonA11yStrings().statistics.notAvailableStringProperty;
+  const deviationProperty = new DerivedProperty(
+    [model.statisticsProperty, notAvailableProperty],
+    // One measurement alone has no scatter to report.
+    (statistics, notAvailable) =>
+      statistics.sampleCount < 2 ? notAvailable : toFixed(statistics.standardDeviation, SPOKEN_DECIMALS),
   );
   const poissonProperty = new DerivedProperty([model.poissonDeviationProperty], (deviation) =>
     toFixed(deviation, SPOKEN_DECIMALS),

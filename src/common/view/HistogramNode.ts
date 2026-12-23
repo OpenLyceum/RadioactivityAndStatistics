@@ -40,7 +40,7 @@ import {
   HISTOGRAM_BAR_GAP,
   HISTOGRAM_CHART_SIZE,
 } from "../../RadioactivityAndStatisticsConstants.js";
-import { gaussianCurve, type Histogram, poissonExpectation } from "../model/Histogram.js";
+import { gaussianCurve, type Histogram, plottedRange, poissonExpectation } from "../model/Histogram.js";
 import type { RadioactivityModel } from "../model/RadioactivityModel.js";
 import { chooseTickSpacing } from "./chartTicks.js";
 
@@ -267,9 +267,8 @@ export class HistogramNode extends VBox {
       this.chartTransform.setModelXRange(DEFAULT_X_RANGE);
       this.chartTransform.setModelYRange(DEFAULT_Y_RANGE);
     } else {
-      const xMinimum = histogram.minimumEdge;
-      const xMaximum = histogram.minimumEdge + histogram.binCounts.length * histogram.binWidth;
-      this.chartTransform.setModelXRange(new Range(xMinimum, xMaximum));
+      const { minimum, maximum } = plottedRange(histogram);
+      this.chartTransform.setModelXRange(new Range(minimum, maximum));
 
       const curvePeak = Math.max(
         0,
@@ -319,7 +318,7 @@ function poissonPolyline(histogram: Histogram, mean: number): Vector2[] {
   const expectation = poissonExpectation(histogram, mean);
   const points: Vector2[] = [];
   for (let index = 0; index < expectation.length; index++) {
-    const left = histogram.minimumEdge + index * histogram.binWidth;
+    const left = plottedRange(histogram).minimum + index * histogram.binWidth;
     const right = left + histogram.binWidth;
     const y = expectation[index] ?? 0;
     points.push(new Vector2(left, y), new Vector2(right, y));
@@ -338,8 +337,7 @@ function sampleFittedGaussian(
   if (histogram.binCounts.length === 0 || standardDeviation <= 0) {
     return [];
   }
-  const start = histogram.minimumEdge;
-  const end = histogram.minimumEdge + histogram.binCounts.length * histogram.binWidth;
+  const { minimum: start, maximum: end } = plottedRange(histogram);
 
   const points: Vector2[] = [];
   for (let index = 0; index <= pointCount; index++) {

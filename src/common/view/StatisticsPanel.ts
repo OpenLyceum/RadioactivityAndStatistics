@@ -11,11 +11,13 @@ import { STATISTICS_PANEL_SETTINGS } from "../../RadioactivityAndStatisticsConst
  * mean is kept visually separate because it answers a different question — how
  * well the mean is known, not how much a single measurement scatters.
  *
- * The fit rows appear only when a fit exists, so the panel does not show
- * placeholder dashes for most of a run.
+ * A value that cannot be computed yet, or a fit that did not settle, shows a
+ * dash rather than a number that means nothing.
+ *
+ * To a screen reader the panel is a list with one spelled-out line per row.
  */
 
-import { DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
+import { DerivedProperty, PatternStringProperty, type TReadOnlyProperty } from "scenerystack/axon";
 import { toFixed } from "scenerystack/dot";
 import { GridBox, Line, type Node, Text, VBox } from "scenerystack/scenery";
 import { PhetFont } from "scenerystack/scenery-phet";
@@ -28,6 +30,9 @@ import { RadioactivityAndStatisticsPanel } from "../RadioactivityAndStatisticsPa
 /** Decimal places for statistics; counting data rarely justifies more. */
 const STATISTIC_DECIMALS: number = STATISTICS_PANEL_SETTINGS.STATISTIC_DECIMALS;
 
+/** A spread needs two measurements; one alone has no scatter to report. */
+const MINIMUM_SAMPLES_FOR_SPREAD = 2;
+
 /** Usable width inside the panel, once its margins are taken out. */
 const CONTENT_WIDTH = CONTROL_PANEL_WIDTH - 24;
 
@@ -36,17 +41,17 @@ export class StatisticsPanel extends RadioactivityAndStatisticsPanel {
 
   public constructor(model: RadioactivityModel) {
     const strings = StringManager.getInstance().getStatisticsStrings();
+    const spokenStrings = StringManager.getInstance().getCommonA11yStrings().statistics;
     const disposables: { dispose: () => void }[] = [];
 
-    /** Builds a value Property that renders "—" when there is no data. */
+    /** Builds a value Property that is null until there are enough samples to define it. */
     const valueProperty = (
       derive: (statistics: ReturnType<typeof model.statisticsProperty.get>) => number,
+      minimumSamples = 1,
       decimals = STATISTIC_DECIMALS,
-    ): TReadOnlyProperty<string> => {
-      const property = new DerivedProperty(
-        [model.statisticsProperty, strings.notAvailableStringProperty],
-        (statistics, notAvailable) =>
-          statistics.sampleCount === 0 ? notAvailable : toFixed(derive(statistics), decimals),
+    ): TReadOnlyProperty<string | null> => {
+      const property = new DerivedProperty([model.statisticsProperty], (statistics) =>
+        statistics.sampleCount < minimumSamples ? null : toFixed(derive(statistics), decimals),
       );
       disposables.push(property);
       return property;
@@ -58,9 +63,21 @@ export class StatisticsPanel extends RadioactivityAndStatisticsPanel {
     /** Adds one label/value row to the grid. */
     const addRow = (
       labelProperty: TReadOnlyProperty<string>,
-      textProperty: TReadOnlyProperty<string>,
+      spokenPatternProperty: TReadOnlyProperty<string>,
+      numberProperty: TReadOnlyProperty<string | null>,
       emphasized = false,
     ): void => {
+      const textProperty = new DerivedProperty(
+        [numberProperty, strings.notAvailableStringProperty],
+        (number, notAvailable) => number ?? notAvailable,
+      );
+      const spokenValueProperty = new DerivedProperty(
+        [numberProperty, spokenStrings.notAvailableStringProperty],
+        (number, notAvailable) => number ?? notAvailable,
+      );
+      const spokenRowProperty = new PatternStringProperty(spokenPatternProperty, { value: spokenValueProperty });
+      disposables.push(textProperty, spokenValueProperty, spokenRowProperty);
+
       const label = new Text(labelProperty, {
         font: new PhetFont(STATISTICS_PANEL_SETTINGS.LABEL_FONT_SIZE),
         fill: RadioactivityAndStatisticsColors.secondaryTextColorProperty,
@@ -71,6 +88,8 @@ export class StatisticsPanel extends RadioactivityAndStatisticsPanel {
         font: new PhetFont({ size: STATISTICS_PANEL_SETTINGS.VALUE_FONT_SIZE, weight: emphasized ? "bold" : "normal" }),
         fill: RadioactivityAndStatisticsColors.textColorProperty,
         layoutOptions: { column: 1, row: rowIndex, xAlign: "right" },
+        tagName: "li",
+        innerContent: spokenRowProperty,
       });
       rows.push(label, value);
       rowIndex += 1;
@@ -78,10 +97,12 @@ export class StatisticsPanel extends RadioactivityAndStatisticsPanel {
 
     addRow(
       strings.sampleCountStringProperty,
-      valueProperty((statistics) => statistics.sampleCount, 0),
+      spokenStrings.sampleCountPatternStringProperty,
+      valueProperty((statistics) => statistics.sampleCount, 1, 0),
     );
     addRow(
       strings.meanStringProperty,
+      spokenStrings.meanPatternStringProperty,
       valueProperty((statistics) => statistics.mean),
       true,
     );
@@ -89,31 +110,36 @@ export class StatisticsPanel extends RadioactivityAndStatisticsPanel {
     // The comparison the sim exists to make: measured scatter against √mean.
     addRow(
       strings.standardDeviationStringProperty,
-      valueProperty((statistics) => statistics.standardDeviation),
+      spokenStrings.standardDeviationPatternStringProperty,
+      valueProperty((statistics) => statistics.standardDeviation, MINIMUM_SAMPLES_FOR_SPREAD),
       true,
     );
     addRow(
       strings.poissonPredictionStringProperty,
+      spokenStrings.poissonPredictionPatternStringProperty,
       valueProperty((statistics) => Math.sqrt(Math.max(statistics.mean, 0))),
       true,
     );
     addRow(
       strings.standardErrorOfMeanStringProperty,
-      valueProperty((statistics) => statistics.standardErrorOfMean),
+      spokenStrings.standardErrorOfMeanPatternStringProperty,
+      valueProperty((statistics) => statistics.standardErrorOfMean, MINIMUM_SAMPLES_FOR_SPREAD),
     );
 
-    const fittedSigmaProperty = new DerivedProperty(
-      [model.gaussianFitProperty, strings.notAvailableStringProperty],
-      (fit, notAvailable) => (fit ? toFixed(fit.standardDeviation, STATISTIC_DECIMALS) : notAvailable),
+    const fittedSigmaProperty = new DerivedProperty([model.gaussianFitProperty], (fit) =>
+      fit ? toFixed(fit.standardDeviation, STATISTIC_DECIMALS) : null,
     );
-    const reducedChiSquareProperty = new DerivedProperty(
-      [model.gaussianFitProperty, strings.notAvailableStringProperty],
-      (fit, notAvailable) => (fit ? toFixed(fit.reducedChiSquare, STATISTIC_DECIMALS) : notAvailable),
+    const reducedChiSquareProperty = new DerivedProperty([model.gaussianFitProperty], (fit) =>
+      fit ? toFixed(fit.reducedChiSquare, STATISTIC_DECIMALS) : null,
     );
     disposables.push(fittedSigmaProperty, reducedChiSquareProperty);
 
-    addRow(strings.fittedSigmaStringProperty, fittedSigmaProperty);
-    addRow(strings.reducedChiSquareStringProperty, reducedChiSquareProperty);
+    addRow(strings.fittedSigmaStringProperty, spokenStrings.fittedSigmaPatternStringProperty, fittedSigmaProperty);
+    addRow(
+      strings.reducedChiSquareStringProperty,
+      spokenStrings.reducedChiSquarePatternStringProperty,
+      reducedChiSquareProperty,
+    );
 
     const title = new Text(strings.titleStringProperty, {
       font: new PhetFont({ size: STATISTICS_PANEL_SETTINGS.TITLE_FONT_SIZE, weight: "bold" }),
@@ -135,6 +161,9 @@ export class StatisticsPanel extends RadioactivityAndStatisticsPanel {
       children: rows,
       preferredWidth: CONTENT_WIDTH,
       stretch: true,
+      tagName: "ul",
+      labelTagName: "h3",
+      labelContent: strings.titleStringProperty,
     });
 
     const content = new VBox({

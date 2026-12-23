@@ -17,7 +17,7 @@ import { SOURCE_PANEL_SETTINGS } from "../../RadioactivityAndStatisticsConstants
 
 import { DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
 import { toFixed } from "scenerystack/dot";
-import { Circle, HBox, type Node, Text, VBox } from "scenerystack/scenery";
+import { Circle, HBox, type Node, RichText, Text, VBox } from "scenerystack/scenery";
 import { NumberControl, PhetFont } from "scenerystack/scenery-phet";
 import { AquaRadioButtonGroup, RectangularPushButton } from "scenerystack/sun";
 import type { ScreenControlA11yStrings } from "../../i18n/StringManager.js";
@@ -33,6 +33,8 @@ import type { RadioactivityModel } from "../model/RadioactivityModel.js";
 import { FLAT_PANEL_PUSH_BUTTON_OPTIONS, LIGHT_SURFACE_TEXT_FILL } from "../RadioactivityAndStatisticsButtonOptions.js";
 import { RADIOACTIVITY_AND_STATISTICS_NUMBER_CONTROL_OPTIONS } from "../RadioactivityAndStatisticsControlOptions.js";
 import { RadioactivityAndStatisticsPanel } from "../RadioactivityAndStatisticsPanel.js";
+import { createConnectionErrorTextProperty } from "./connectionErrorTextProperty.js";
+import { swapButtons } from "./swapButtons.js";
 
 /** Radius of the connection-status dot. */
 const STATUS_DOT_RADIUS: number = SOURCE_PANEL_SETTINGS.STATUS_DOT_RADIUS;
@@ -191,18 +193,25 @@ function createGeigerControls(
     },
   );
 
-  const statusColorProperty = new DerivedProperty([geigerSource.connectionStateProperty], (state) => {
-    if (state === ConnectionState.CONNECTED) {
-      return RadioactivityAndStatisticsColors.statusGoodColorProperty.value;
-    }
-    if (state === ConnectionState.CONNECTING) {
-      return RadioactivityAndStatisticsColors.statusWarningColorProperty.value;
-    }
-    if (state === ConnectionState.ERROR) {
-      return RadioactivityAndStatisticsColors.statusCriticalColorProperty.value;
-    }
-    return RadioactivityAndStatisticsColors.statusIdleColorProperty.value;
-  });
+  // The colours are dependencies too, so the dot follows a change of colour profile.
+  const statusColorProperty = new DerivedProperty(
+    [
+      geigerSource.connectionStateProperty,
+      RadioactivityAndStatisticsColors.statusGoodColorProperty,
+      RadioactivityAndStatisticsColors.statusWarningColorProperty,
+      RadioactivityAndStatisticsColors.statusCriticalColorProperty,
+      RadioactivityAndStatisticsColors.statusIdleColorProperty,
+    ],
+    (state, good, warning, critical, idle) => {
+      if (state === ConnectionState.CONNECTED) {
+        return good;
+      }
+      if (state === ConnectionState.CONNECTING) {
+        return warning;
+      }
+      return state === ConnectionState.ERROR ? critical : idle;
+    },
+  );
 
   const statusRow = new HBox({
     spacing: SOURCE_PANEL_SETTINGS.STATUS_ROW_SPACING,
@@ -241,8 +250,6 @@ function createGeigerControls(
     (state) => state === ConnectionState.CONNECTED,
   );
 
-  const isDisconnectedProperty = new DerivedProperty([isConnectedProperty], (connected) => !connected);
-
   // One button per wire the browser can actually use. A wire the browser does
   // not implement is left out rather than shown disabled: an absent button
   // cannot be clicked in hope, and the message below says what is missing.
@@ -253,7 +260,7 @@ function createGeigerControls(
   // comment. Better no button than one that always fails.
   const connectButtons = getAvailableTransports()
     .filter((transport) => transport !== TransportKind.USB || radioactivityAndStatisticsQueryParameters.usbTransport)
-    .map((transport) => createConnectButton(geigerSource, transport, strings, a11y, isDisconnectedProperty));
+    .map((transport) => createConnectButton(geigerSource, transport, strings, a11y));
 
   const disconnectButton = new RectangularPushButton({
     ...FLAT_PANEL_PUSH_BUTTON_OPTIONS,
@@ -265,8 +272,8 @@ function createGeigerControls(
       geigerSource.disconnect().catch(() => undefined);
     },
     accessibleName: a11y.disconnectButtonStringProperty,
-    visibleProperty: isConnectedProperty,
   });
+  const disposeButtonSwap = swapButtons(isConnectedProperty, [disconnectButton], connectButtons);
 
   // Reasons a connection can never succeed here are worth stating up front,
   // rather than after a click that silently does nothing. Both wires need a
@@ -275,19 +282,23 @@ function createGeigerControls(
     getTransportStatus(TransportKind.BLUETOOTH) === TransportStatus.INSECURE_CONTEXT
       ? strings.insecureContextStringProperty
       : strings.unsupportedBrowserStringProperty;
-  const unavailableText = new Text(unavailableMessage, {
+  const unavailableText = new RichText(unavailableMessage, {
     font: new PhetFont(SOURCE_PANEL_SETTINGS.UNAVAILABLE_TEXT_FONT_SIZE),
-    fill: RadioactivityAndStatisticsColors.statusCriticalColorProperty,
-    maxWidth: CONTROL_PANEL_WIDTH - SOURCE_PANEL_SETTINGS.UNAVAILABLE_TEXT_MAX_WIDTH_OFFSET,
+    fill: RadioactivityAndStatisticsColors.textColorProperty,
+    lineWrap: CONTROL_PANEL_WIDTH - SOURCE_PANEL_SETTINGS.UNAVAILABLE_TEXT_MAX_WIDTH_OFFSET,
+    accessibleParagraph: unavailableMessage,
     visible: connectButtons.length === 0,
   });
 
-  const errorTextProperty = new DerivedProperty([geigerSource.errorMessageProperty], (message) => message ?? "");
+  const { errorTextProperty, disposeErrorText } = createConnectionErrorTextProperty(geigerSource);
   const errorVisibleProperty = new DerivedProperty([errorTextProperty], (message) => message.length > 0);
-  const errorText = new Text(errorTextProperty, {
+  const errorText = new RichText(errorTextProperty, {
     font: new PhetFont(SOURCE_PANEL_SETTINGS.ERROR_TEXT_FONT_SIZE),
-    fill: RadioactivityAndStatisticsColors.statusCriticalColorProperty,
-    maxWidth: CONTROL_PANEL_WIDTH - SOURCE_PANEL_SETTINGS.ERROR_TEXT_MAX_WIDTH_OFFSET,
+    fill: RadioactivityAndStatisticsColors.textColorProperty,
+    lineWrap: CONTROL_PANEL_WIDTH - SOURCE_PANEL_SETTINGS.ERROR_TEXT_MAX_WIDTH_OFFSET,
+    // Not accessibleParagraph, which cannot be empty.
+    tagName: "p",
+    innerContent: errorTextProperty,
     visibleProperty: errorVisibleProperty,
   });
 
@@ -325,8 +336,8 @@ function createGeigerControls(
     deviceNameProperty,
     deviceNameVisibleProperty,
     isConnectedProperty,
-    isDisconnectedProperty,
-    errorTextProperty,
+    { dispose: disposeButtonSwap },
+    { dispose: disposeErrorText },
     errorVisibleProperty,
     registerValueProperty,
     tubeVoltageValueProperty,
@@ -352,7 +363,6 @@ function createConnectButton(
   transport: TransportKindValue,
   strings: ReturnType<typeof StringManager.prototype.getSourceStrings>,
   a11y: ScreenControlA11yStrings,
-  visibleProperty: TReadOnlyProperty<boolean>,
 ): RectangularPushButton {
   const isUsb = transport === TransportKind.USB;
   return new RectangularPushButton({
@@ -365,6 +375,5 @@ function createConnectButton(
       geigerSource.connect(transport).catch(() => undefined);
     },
     accessibleName: isUsb ? a11y.connectUsbButtonStringProperty : a11y.connectBluetoothButtonStringProperty,
-    visibleProperty,
   });
 }

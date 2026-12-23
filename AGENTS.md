@@ -34,7 +34,7 @@ changing the acquisition or hardware layers.
 | `src/common/hardware/transportSupport.ts` | Per-wire feature detection, so the panel can say which wire is missing and why |
 | `src/common/model/Statistics.ts` | Welford statistics, log-gamma, Poisson and Gaussian distributions |
 | `src/common/model/Histogram.ts` | Integer binning, bin-width choice, per-bin expected frequencies |
-| `src/common/model/GaussianFit.ts` | Levenberg–Marquardt fit with Poisson weighting |
+| `src/common/model/GaussianFit.ts` | Levenberg–Marquardt fit by Poisson likelihood |
 | `src/common/view/HistogramNode.ts` | The histogram view: bars plus the three model curves |
 | `src/common/view/CountRateChartNode.ts` | The count-rate view: rate against time, with the mean |
 | `src/common/view/RadioactivityScreenView.ts` | The view shared by both screens; a chart-view switch chooses which of the above two is shown |
@@ -70,8 +70,8 @@ Requires a PASCO Wireless Geiger Counter, powered on, and Chrome or Edge on
 HTTPS or `localhost`. Either wire will do: Bluetooth, or a USB cable to the
 counter's own port. There is no way to exercise either transport in CI or in a
 headless environment — `tests/common/hardware/PascoProtocol.test.ts` covers the
-wire format, and everything above the transport is exercised through the
-simulated source.
+wire format, and `tests/common/model/GeigerCountSource.test.ts` exercises
+everything above the transport against a fake one.
 
 `scripts/probe/usb-probe.html` is the bring-up tool for the USB path, served by
 `node scripts/probe/probe-server.mjs`, which also collects its log to a file. It
@@ -94,7 +94,9 @@ call. Do not put an `await` before it in a button listener, and do not wrap the
 listener in anything that defers.
 
 **`GeigerCountSource.step()` is empty on purpose.** A real source must keep
-counting while the sim clock is paused — the decays do not stop.
+counting while the sim clock is paused — the decays do not stop. So after any
+stretch without `step()` (another screen, a hidden tab) the model discards the
+interval in progress along with the counts that arrived; see `synchronizeSource()`.
 
 **Never add an `AxisLine` to these charts.** It anchors to model coordinate 0.
 Both charts autoscale away from zero, so the line renders far outside the plot,

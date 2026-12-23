@@ -32,6 +32,7 @@ import {
   DEFAULT_COUNTING_INTERVAL,
   DEFAULT_SAMPLES_PER_RUN,
   DEFAULT_SPEED_MULTIPLIER,
+  GAUSSIAN_FIT_SETTINGS,
   MAXIMUM_STEP_DT,
   SAMPLES_PER_RUN_RANGE,
   SPEED_MULTIPLIER_CHOICES,
@@ -41,6 +42,7 @@ import { CountSourceType, type CountSourceTypeValue, type TCountSource } from ".
 import { fitGaussian, type GaussianFitResult } from "./GaussianFit.js";
 import { GeigerCountSource, type GeigerDeviceControls } from "./GeigerCountSource.js";
 import { CountTally, chooseBinWidthOf, createHistogramOf, type Histogram } from "./Histogram.js";
+import type { RunSource } from "./RunSource.js";
 import { SimulatedCountSource } from "./SimulatedCountSource.js";
 import {
   accumulateValue,
@@ -49,6 +51,8 @@ import {
   type StatisticsAccumulator,
   statisticsOf,
 } from "./Statistics.js";
+
+const MILLISECONDS_PER_SECOND = 1000;
 
 export type RadioactivityModelOptions = {
   /** Host-side Geiger controls from Preferences → Simulation. */
@@ -125,6 +129,19 @@ export class RadioactivityModel implements TModel {
 
   // ── Acquisition state ──────────────────────────────────────────────────────
 
+  /** Whether the active source can deliver counts, and so whether a run can be recorded. */
+  public readonly isSourceAvailableProperty: TReadOnlyProperty<boolean>;
+
+  /** True after the source was lost in the middle of a run, until the next Record, Clear or reset. */
+  public readonly wasInterruptedProperty: BooleanProperty;
+
+  /**
+   * Whether Record will discard the current run because the counting interval
+   * has changed since it was taken: counts over different interval lengths do
+   * not belong to one distribution.
+   */
+  public readonly hasIntervalChangedProperty: TReadOnlyProperty<boolean>;
+
   /** Whether completed intervals are being kept. */
   public readonly isRecordingProperty: BooleanProperty;
 
@@ -162,11 +179,17 @@ export class RadioactivityModel implements TModel {
   /** The binned run. */
   public readonly histogramProperty: TReadOnlyProperty<Histogram>;
 
-  /** Best-fit Gaussian, or null when there is too little data. */
+  /** Best-fit Gaussian, or null when there is too little data or the fit did not converge. */
   public readonly gaussianFitProperty: TReadOnlyProperty<GaussianFitResult | null>;
 
   /** Text describing the source, used in the exported file's header. */
   public readonly sourceDescriptionProperty: TReadOnlyProperty<string>;
+
+  /** What the current run was measured from, oldest first; more than one entry if it changed. */
+  private mutableRunSources: RunSource[] = [];
+
+  /** Wall-clock time of the previous step in ms, or null before the first one. */
+  private lastStepTime: number | null = null;
 
   /** Source running total at the start of the interval being counted. */
   private intervalStartTotal = 0;
@@ -187,8 +210,8 @@ export class RadioactivityModel implements TModel {
   /** True while the automatic width is being mirrored, to break the cycle. */
   private isMirroringBinWidth = false;
 
-  /** Retained so the source-change listener can be removed on dispose. */
-  private readonly sourceTypeListener: () => void;
+  /** Retained so the source-change and interval-change listeners can be removed on dispose. */
+  private readonly restartListener: () => void;
 
   /** Retained so the run listener can be removed on dispose. */
   private readonly samplesListener: (samples: readonly CountSample[]) => void;
@@ -220,8 +243,17 @@ export class RadioactivityModel implements TModel {
     this.samplesPerRunProperty = new NumberProperty(DEFAULT_SAMPLES_PER_RUN, { range: SAMPLES_PER_RUN_RANGE });
     this.isContinuousProperty = new BooleanProperty(options?.defaultContinuous ?? false);
 
+    this.isSourceAvailableProperty = new DerivedProperty(
+      [this.activeSourceProperty, this.simulatedSource.isAvailableProperty, this.geigerSource.isAvailableProperty],
+      (source) => source.isAvailableProperty.value,
+    );
+    this.wasInterruptedProperty = new BooleanProperty(false);
     this.isRecordingProperty = new BooleanProperty(false);
     this.samplesProperty = new Property<readonly CountSample[]>([]);
+    this.hasIntervalChangedProperty = new DerivedProperty(
+      [this.samplesProperty, this.countingIntervalProperty],
+      (samples, interval) => samples[0] !== undefined && samples[0].duration !== interval,
+    );
     this.intervalElapsedProperty = new NumberProperty(0, { units: "s" });
     this.intervalCountsProperty = new NumberProperty(0);
     this.lastCountRateProperty = new NumberProperty(0);
@@ -245,9 +277,13 @@ export class RadioactivityModel implements TModel {
     this.poissonDeviationProperty = new DerivedProperty([this.statisticsProperty], (statistics) =>
       Math.sqrt(Math.max(statistics.mean, 0)),
     );
-    this.gaussianFitProperty = new DerivedProperty([this.histogramProperty], (histogram) =>
-      fitGaussian(histogram.binCenters, histogram.binCounts),
-    );
+    this.gaussianFitProperty = new DerivedProperty([this.histogramProperty], (histogram) => {
+      if (histogram.totalSamples < GAUSSIAN_FIT_SETTINGS.MINIMUM_SAMPLES) {
+        return null;
+      }
+      const fit = fitGaussian(histogram.binCenters, histogram.binCounts);
+      return fit?.converged ? fit : null;
+    });
 
     this.samplesListener = (samples) => this.foldRunForward(samples);
     this.samplesProperty.link(this.samplesListener);
@@ -274,11 +310,27 @@ export class RadioactivityModel implements TModel {
     );
 
     // Switching sources mid-run would otherwise credit the new source with the
-    // old one's backlog, so rebase the interval on the new source's total.
-    this.sourceTypeListener = () => {
+    // old one's backlog, so rebase the interval on the new source's total. A new
+    // interval length needs the same: counts gathered under the old length would
+    // be divided by the new one.
+    this.restartListener = () => {
       this.restartInterval();
     };
-    this.sourceTypeProperty.lazyLink(this.sourceTypeListener);
+    this.sourceTypeProperty.lazyLink(this.restartListener);
+    this.countingIntervalProperty.lazyLink(this.restartListener);
+
+    // A source that has gone away reads as a perfectly steady zero, so the run
+    // stops there rather than filling up with intervals nobody measured.
+    this.isSourceAvailableProperty.lazyLink((isAvailable) => {
+      this.restartInterval();
+      if (!isAvailable) {
+        this.lastCountRateProperty.value = 0;
+        if (this.isRecordingProperty.value) {
+          this.wasInterruptedProperty.value = true;
+          this.stopRecording();
+        }
+      }
+    });
   }
 
   /** Range of activities the simulated source accepts, for view controls. */
@@ -286,13 +338,30 @@ export class RadioactivityModel implements TModel {
     return ACTIVITY_RANGE;
   }
 
-  /** Starts keeping completed intervals. */
+  /** What the current run was measured from, oldest first. */
+  public get runSources(): readonly RunSource[] {
+    return this.mutableRunSources;
+  }
+
+  /** Counting interval of the current run in seconds, whatever the control says now. */
+  public get runInterval(): number {
+    return this.samplesProperty.value[0]?.duration ?? this.countingIntervalProperty.value;
+  }
+
+  /** Starts keeping completed intervals. Does nothing while the source is unavailable. */
   public startRecording(): void {
+    if (!this.isSourceAvailableProperty.value) {
+      return;
+    }
     // Finishing a run and pressing Record again reads as "do it again", so a
-    // completed run is cleared rather than appended to.
-    if (!this.isContinuousProperty.value && this.samplesProperty.value.length >= this.samplesPerRunProperty.value) {
+    // completed run is cleared rather than appended to. So is a run taken with
+    // another interval length, which the new samples could not be pooled with.
+    const isComplete =
+      !this.isContinuousProperty.value && this.samplesProperty.value.length >= this.samplesPerRunProperty.value;
+    if (isComplete || this.hasIntervalChangedProperty.value) {
       this.clearRun();
     }
+    this.wasInterruptedProperty.value = false;
     this.restartInterval();
     this.isRecordingProperty.value = true;
   }
@@ -304,8 +373,10 @@ export class RadioactivityModel implements TModel {
 
   /** Discards the collected run, leaving settings and the connection alone. */
   public clearRun(): void {
+    this.mutableRunSources = [];
     this.samplesProperty.value = [];
     this.runTimeProperty.value = 0;
+    this.wasInterruptedProperty.value = false;
     this.restartInterval();
   }
 
@@ -323,12 +394,18 @@ export class RadioactivityModel implements TModel {
       return;
     }
 
+    const source = this.activeSourceProperty.value;
+
+    if (!this.synchronizeSource(source, dt)) {
+      this.restartInterval();
+      return;
+    }
+
     // The speed multiplier scales simulated time after the backgrounded-tab
     // guard above, not before it — so a real wall-clock stall is still capped
     // by MAXIMUM_STEP_DT, while a deliberate 10x or 100x speedup is not.
     let remainingDt = clampedDt * this.speedMultiplierProperty.value;
 
-    const source = this.activeSourceProperty.value;
     const interval = this.countingIntervalProperty.value;
 
     // A simulated count is one Poisson draw for whatever dt it is given. Once
@@ -357,6 +434,7 @@ export class RadioactivityModel implements TModel {
     // speed, until it stops responding.
     const samples = this.samplesProperty.value;
     let appended: CountSample[] | null = null;
+    let isRecording = this.isRecordingProperty.value;
     let sampleCount = samples.length;
     let elapsed = this.intervalElapsedProperty.value;
     let runTime = this.runTimeProperty.value;
@@ -368,7 +446,7 @@ export class RadioactivityModel implements TModel {
       source.step(stepDt);
       elapsed += stepDt;
 
-      if (this.isRecordingProperty.value) {
+      if (isRecording) {
         runTime += stepDt;
       }
 
@@ -378,7 +456,7 @@ export class RadioactivityModel implements TModel {
         const counts = Math.max(0, roundSymmetric(source.totalCountsProperty.value - this.intervalStartTotal));
         lastCountRate = counts / interval;
 
-        if (this.isRecordingProperty.value) {
+        if (isRecording) {
           appended ??= [];
           const previous = appended.at(-1) ?? samples.at(-1);
           appended.push({
@@ -388,9 +466,10 @@ export class RadioactivityModel implements TModel {
             counts,
           });
           sampleCount += 1;
+          this.noteRunSource(sampleCount);
 
           if (!this.isContinuousProperty.value && sampleCount >= this.samplesPerRunProperty.value) {
-            this.stopRecording();
+            isRecording = false;
           }
         }
 
@@ -409,11 +488,16 @@ export class RadioactivityModel implements TModel {
     if (appended) {
       this.samplesProperty.value = [...samples, ...appended];
     }
+
+    // Stopping comes last, so whoever listens for the end of a run sees all of it.
+    if (!isRecording) {
+      this.stopRecording();
+    }
   }
 
   public reset(): void {
     this.stopRecording();
-    this.samplesProperty.value = [];
+    this.clearRun();
     this.sourceTypeProperty.reset();
     this.countingIntervalProperty.reset();
     this.speedMultiplierProperty.reset();
@@ -421,7 +505,6 @@ export class RadioactivityModel implements TModel {
     this.isContinuousProperty.reset();
     this.isAutoBinWidthProperty.reset();
     this.manualBinWidthProperty.reset();
-    this.runTimeProperty.reset();
     this.lastCountRateProperty.reset();
     this.simulatedSource.reset();
     this.geigerSource.reset();
@@ -429,7 +512,9 @@ export class RadioactivityModel implements TModel {
   }
 
   public dispose(): void {
-    this.sourceTypeProperty.unlink(this.sourceTypeListener);
+    this.sourceTypeProperty.unlink(this.restartListener);
+    this.countingIntervalProperty.unlink(this.restartListener);
+    this.isSourceAvailableProperty.dispose();
     this.samplesProperty.unlink(this.samplesListener);
     this.isAutoBinWidthProperty.unlink(this.binWidthListener);
     this.manualBinWidthProperty.unlink(this.binWidthListener);
@@ -481,6 +566,37 @@ export class RadioactivityModel implements TModel {
     }
 
     this.histogram.value = createHistogramOf(this.tally, this.manualBinWidthProperty.value);
+  }
+
+  /**
+   * Makes sure the time and the counts of the interval in progress belong together.
+   *
+   * A counter keeps counting while this screen is not being stepped: another
+   * screen is showing, or the tab is hidden. That time is lost to the cap on dt
+   * (and to the framework's own), so the counts have to go with it, or they would
+   * all land in one interval. The wall clock is what reveals a screen switch,
+   * because dt is small again on return.
+   *
+   * @returns false while counts from unobserved time may still arrive, when no
+   *          interval can be timed
+   */
+  private synchronizeSource(source: TCountSource, dt: number): boolean {
+    const now = performance.now();
+    const secondsSinceLastStep = this.lastStepTime === null ? 0 : (now - this.lastStepTime) / MILLISECONDS_PER_SECOND;
+    this.lastStepTime = now;
+
+    if (source.runsOnOwnClock && Math.max(dt, secondsSinceLastStep) > MAXIMUM_STEP_DT) {
+      source.discardBacklog();
+    }
+    return source.isSynchronized;
+  }
+
+  /** Records the source a sample came from, if it differs from the previous sample's. */
+  private noteRunSource(sampleIndex: number): void {
+    const description = this.sourceDescriptionProperty.value;
+    if (this.mutableRunSources.at(-1)?.description !== description) {
+      this.mutableRunSources.push({ firstSample: sampleIndex, description });
+    }
   }
 
   /** Rebases the counting cycle on the active source's current total. */

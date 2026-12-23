@@ -29,6 +29,9 @@ import { GeigerCounterDevice } from "../hardware/GeigerCounterDevice.js";
 import {
   DeviceSelectionCancelled,
   type GeigerDeviceInfo,
+  GeigerErrorKind,
+  type GeigerErrorKindValue,
+  GeigerTransportError,
   TransportKind,
   type TransportKindValue,
 } from "../hardware/GeigerTransport.js";
@@ -45,6 +48,13 @@ export type GeigerDeviceControls = {
   readonly beepEnabledProperty: TReadOnlyProperty<boolean>;
   /** G-M tube bias setpoint in volts. */
   readonly tubeVoltageProperty: TReadOnlyProperty<number>;
+};
+
+/** The most recent failure. The view words it; only the browser's own text is carried along. */
+export type GeigerConnectionError = {
+  readonly kind: GeigerErrorKindValue;
+  /** The browser's own message, for {@link GeigerErrorKind.OTHER}; empty otherwise. */
+  readonly detail: string;
 };
 
 /**
@@ -71,8 +81,11 @@ export class GeigerCountSource implements TCountSource {
   /** Where the connection stands, on whichever wire it was opened. */
   public readonly connectionStateProperty: Property<ConnectionStateValue>;
 
-  /** Human-readable reason for the most recent failure, or null. */
-  public readonly errorMessageProperty: Property<string | null>;
+  /**
+   * The most recent failure, or null. Always set before
+   * {@link connectionStateProperty}, so a listener on the state sees both.
+   */
+  public readonly connectionErrorProperty: Property<GeigerConnectionError | null>;
 
   /** Advertised name and serial of the connected counter, or null. */
   public readonly deviceInfoProperty: Property<GeigerDeviceInfo | null>;
@@ -85,6 +98,9 @@ export class GeigerCountSource implements TCountSource {
 
   /** True while connected, so acquisition can refuse to start without a device. */
   public readonly isAvailableProperty: BooleanProperty;
+
+  /** The counter counts in real time, whether or not the sim is being stepped. */
+  public readonly runsOnOwnClock = true;
 
   private readonly mutableTotalCountsProperty: NumberProperty;
   private readonly device: GeigerCounterDevice;
@@ -108,7 +124,7 @@ export class GeigerCountSource implements TCountSource {
   public constructor(controls: GeigerDeviceControls | null = null) {
     this.controls = controls;
     this.connectionStateProperty = new Property<ConnectionStateValue>(ConnectionState.DISCONNECTED);
-    this.errorMessageProperty = new Property<string | null>(null);
+    this.connectionErrorProperty = new Property<GeigerConnectionError | null>(null);
     this.deviceInfoProperty = new Property<GeigerDeviceInfo | null>(null);
     this.countRegisterProperty = new NumberProperty(0);
     this.tubeVoltageProperty = new NumberProperty(0, { units: "V" });
@@ -133,6 +149,16 @@ export class GeigerCountSource implements TCountSource {
     return this.mutableTotalCountsProperty;
   }
 
+  /** False until a read has flushed whatever the device banked while unobserved. */
+  public get isSynchronized(): boolean {
+    return this.isAvailableProperty.value && this.hasFlushedBacklog;
+  }
+
+  /** The next read is discarded, as the first one after connecting is. */
+  public discardBacklog(): void {
+    this.hasFlushedBacklog = false;
+  }
+
   /**
    * Opens the browser's device picker for one wire and connects.
    *
@@ -147,41 +173,51 @@ export class GeigerCountSource implements TCountSource {
       return;
     }
 
+    this.connectionErrorProperty.value = null;
     this.connectionStateProperty.value = ConnectionState.CONNECTING;
-    this.errorMessageProperty.value = null;
 
     try {
       await this.device.connect(transport);
     } catch (error) {
       if (error instanceof DeviceSelectionCancelled) {
         this.connectionStateProperty.value = ConnectionState.DISCONNECTED;
-      } else {
-        this.connectionStateProperty.value = ConnectionState.ERROR;
-        this.errorMessageProperty.value = error instanceof Error ? error.message : String(error);
+      } else if (this.connectionStateProperty.value === ConnectionState.CONNECTING) {
+        // Otherwise the link dropped mid-way, which has already been reported.
+        this.fail(toConnectionError(error));
       }
       return;
     }
 
     this.deviceInfoProperty.value = this.device.info;
-    this.connectionStateProperty.value = ConnectionState.CONNECTED;
-    this.isAvailableProperty.value = true;
     this.hasFlushedBacklog = false;
     this.consecutiveFailures = 0;
+    this.connectionStateProperty.value = ConnectionState.CONNECTED;
+    this.isAvailableProperty.value = true;
 
     // Push Preferences → Simulation onto the device before polling starts so
-    // the first samples already reflect the chosen beep and bias.
-    await this.applyDeviceControls();
+    // the first samples already reflect the chosen beep and bias. A counter that
+    // refuses them still counts, so that is reported but does not stop polling.
+    const wereSettingsApplied = await this.applyDeviceControls();
+
+    // The link may have been lost or closed during those writes.
+    if (!(this.isAvailableProperty.value && this.device.isConnected)) {
+      return;
+    }
+    if (!wereSettingsApplied) {
+      this.connectionErrorProperty.value = { kind: GeigerErrorKind.SETTINGS_FAILED, detail: "" };
+    }
     this.startPolling();
   }
 
   /** Closes the connection at the user's request. */
   public async disconnect(): Promise<void> {
     this.stopPolling();
-    await this.device.disconnect();
     this.deviceInfoProperty.value = null;
     this.isAvailableProperty.value = false;
+    // A link that is already broken may refuse to close; it is gone either way.
+    await this.device.disconnect().catch(() => undefined);
+    this.connectionErrorProperty.value = null;
     this.connectionStateProperty.value = ConnectionState.DISCONNECTED;
-    this.errorMessageProperty.value = null;
   }
 
   /**
@@ -207,7 +243,7 @@ export class GeigerCountSource implements TCountSource {
     // anyway is not actionable.
     this.device.disconnect().catch(() => undefined);
     this.connectionStateProperty.dispose();
-    this.errorMessageProperty.dispose();
+    this.connectionErrorProperty.dispose();
     this.deviceInfoProperty.dispose();
     this.countRegisterProperty.dispose();
     this.tubeVoltageProperty.dispose();
@@ -215,10 +251,33 @@ export class GeigerCountSource implements TCountSource {
     this.mutableTotalCountsProperty.dispose();
   }
 
-  /** Writes the current preference values to a connected counter. */
-  private async applyDeviceControls(): Promise<void> {
-    await this.applyBeeperSetting();
-    await this.applyTubeVoltageSetting();
+  /**
+   * Writes the current preference values to a connected counter, each one
+   * whether or not the other succeeds.
+   *
+   * @returns whether both were accepted
+   */
+  private async applyDeviceControls(): Promise<boolean> {
+    let succeeded = true;
+    for (const applySetting of [() => this.applyBeeperSetting(), () => this.applyTubeVoltageSetting()]) {
+      try {
+        await applySetting();
+      } catch {
+        succeeded = false;
+      }
+    }
+    return succeeded;
+  }
+
+  /** Reports a failure and closes whatever is left of the link. */
+  private fail(error: GeigerConnectionError): void {
+    this.stopPolling();
+    // A link that is already broken may refuse to close; that is not actionable.
+    this.device.disconnect().catch(() => undefined);
+    this.isAvailableProperty.value = false;
+    this.deviceInfoProperty.value = null;
+    this.connectionErrorProperty.value = error;
+    this.connectionStateProperty.value = ConnectionState.ERROR;
   }
 
   private async applyBeeperSetting(): Promise<void> {
@@ -274,13 +333,14 @@ export class GeigerCountSource implements TCountSource {
       this.tubeVoltageProperty.value = sample.tubeVoltage;
       this.accumulate(sample.countRegister);
       this.countRegisterProperty.value = sample.countRegister;
-    } catch (error) {
+    } catch {
+      // A read cut off by closing the link is not a failure of the next one.
+      if (this.pollTimerId === null) {
+        return;
+      }
       this.consecutiveFailures += 1;
       if (this.consecutiveFailures >= MAXIMUM_CONSECUTIVE_FAILURES) {
-        this.stopPolling();
-        this.isAvailableProperty.value = false;
-        this.connectionStateProperty.value = ConnectionState.ERROR;
-        this.errorMessageProperty.value = error instanceof Error ? error.message : String(error);
+        this.fail({ kind: GeigerErrorKind.NOT_RESPONDING, detail: "" });
       }
     } finally {
       this.isPolling = false;
@@ -306,10 +366,14 @@ export class GeigerCountSource implements TCountSource {
 
   /** The device dropped the link on its own — flat battery, out of range, unplugged, off. */
   private handleUnexpectedDisconnect(): void {
-    this.stopPolling();
-    this.isAvailableProperty.value = false;
-    this.deviceInfoProperty.value = null;
-    this.connectionStateProperty.value = ConnectionState.ERROR;
-    this.errorMessageProperty.value = "The Geiger counter disconnected";
+    this.fail({ kind: GeigerErrorKind.DISCONNECTED, detail: "" });
   }
+}
+
+/** Classifies whatever a connection attempt threw. */
+function toConnectionError(error: unknown): GeigerConnectionError {
+  if (error instanceof GeigerTransportError) {
+    return { kind: error.kind, detail: "" };
+  }
+  return { kind: GeigerErrorKind.OTHER, detail: error instanceof Error ? error.message : String(error) };
 }
